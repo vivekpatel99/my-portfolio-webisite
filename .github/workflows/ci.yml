@@ -21,6 +21,36 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   VITE_CONVEX_URL: ${{ vars.VITE_CONVEX_URL || vars.PRODUCTION_CONVEX_URL || vars.CONVEX_URL || secrets.VITE_CONVEX_URL || secrets.PRODUCTION_CONVEX_URL || secrets.CONVEX_URL }}
 jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scan commits added by this pull request or push
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          version=8.30.1
+          asset="gitleaks_${version}_linux_x64.tar.gz"
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${asset}" -o "$RUNNER_TEMP/${asset}"
+          tar -xzf "$RUNNER_TEMP/${asset}" -C "$RUNNER_TEMP" gitleaks
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            range="${PR_BASE}..${PR_HEAD}"
+          elif [[ "$PUSH_BEFORE" =~ ^0+$ ]]; then
+            range="-n 1"
+          else
+            range="${PUSH_BEFORE}..${PUSH_HEAD}"
+          fi
+          # Range scan only. Older history, including a rotated key, is not a current failure.
+          "$RUNNER_TEMP/gitleaks" detect --source "$GITHUB_WORKSPACE" --redact --exit-code 1 --log-opts="$range"
   unit-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -305,6 +335,7 @@ jobs:
     timeout-minutes: 5
     needs:
       - unit-tests
+      - secret-scan
       - production-build
       - apache-service-qa
       - passive-qa

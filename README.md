@@ -148,13 +148,15 @@ Indexes:
 - `by_email`
 - `by_email_and_createdAt`
 
-`by_email_and_createdAt` is used for the current per-email rate limit.
+`contactRateLimits` stores `{ clientKey, createdAt }` with `by_clientKey_and_createdAt`. `clientKey` is a hash, not the lead and not the notification email.
+
+`by_email_and_createdAt` is used for the per-email rate limit. `by_clientKey_and_createdAt` is the per-client limit. `by_createdAt` remains the shared ceiling.
 
 ### Contact Submission Flow
 
 1. `src/pages/Contact.jsx` calls `useMutation(api.leads.submitLead)`.
 2. `convex/leads.ts` validates and normalizes the payload with `validateLeadInput`.
-3. The mutation rate-limits to three submissions per normalized email per hour.
+3. The mutation drops a non-empty hidden `hp_field` without storing a lead. It then rate-limits each client (IP when Convex provides one, otherwise a browser token) to five submissions per ten minutes, keeps a shared ceiling of 30 submissions per ten minutes, and still limits each normalized email to three submissions per hour.
 4. The mutation inserts the lead with `emailNotificationStatus: "pending"`.
 5. It schedules `internal.leads.sendContactEmail`.
 6. The internal action calls Resend if `RESEND_API_KEY` is configured.
@@ -164,7 +166,8 @@ There is no Convex auth configuration today. This is intentionally an anonymous 
 
 Security caveats:
 
-- Rate limiting is per email, not per IP/device.
+- One client cannot consume the shared 30-submission ceiling. Convex mutations read the client IP with `ctx.meta.getRequestMetadata()` when the deployment provides it. The contact form also sends a UUID stored in `localStorage` (`contactClient:v1`) for clients the deployment cannot identify. The rate-limit key is a hash in `contactRateLimits`, not on the lead.
+- A shared network address shares that client's budget. Five submissions in ten minutes is the per-client cap.
 - Parallel duplicate submissions are allowed by existing tests.
 - XSS-like text is stored as plain text; keep React escaping intact if rendering leads anywhere in the future.
 
@@ -193,6 +196,12 @@ QA:
 | `QA_LIVE_CONTACT_BASE_URL` | Base URL for live contact submission tests. |
 | `QA_LIVE_CONTACT_SUBMIT` | Must be `1` to include the live contact-submit project. |
 | `QA_LIVE_CONTACT_EMAIL` | Sender email used by live contact QA. |
+
+Local MCP (not loaded by Vite):
+
+| Variable | Where | Notes |
+| --- | --- | --- |
+| `CONTEXT7_API_KEY` | Environment of the process that launches Claude Code | `.mcp.json` references `${CONTEXT7_API_KEY}` as the Context7 header. Create the key in the Context7 dashboard. Do not commit the value. A value only in `.env.local` is not exported; export it in the shell. Cursor project config belongs in `.cursor/mcp.json` and uses `${env:CONTEXT7_API_KEY}`. |
 
 Sentry DSN and Google Analytics ID are currently hardcoded in `src/lib/sentryTelemetry.js` and `src/components/GoogleAnalytics.jsx`.
 
@@ -333,12 +342,12 @@ Common generated outputs:
 - `.env.local`
 - Convex generated APIs under `convex/_generated/`
 
-The root `.mcp.json` configures local tooling. Review it before sharing or publishing the repository because it may contain machine-specific or credential-like settings.
+The root `.mcp.json` configures local tooling. The Context7 header is `${CONTEXT7_API_KEY}`, not a committed key.
 
 ## Current Caveats
 
 - The current app has one public Convex mutation and no authenticated backend area.
-- Contact form abuse protection is minimal and email-based.
+- Contact submissions are limited per client, per email, and by a shared ceiling. Deploy the Convex functions after this change so `contactRateLimits` exists in production.
 - Several docs in `docs/reviews/` describe past states; prefer current source files and current tests when they disagree.
 - Some content is still hardcoded in component files rather than a CMS or data layer.
 - Some image assets are remote URLs; visual regressions can come from upstream asset availability.

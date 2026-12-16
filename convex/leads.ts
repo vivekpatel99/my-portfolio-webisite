@@ -7,12 +7,21 @@ import {
   mutation,
   type MutationCtx,
 } from "./_generated/server";
-import { validateLeadInput, type ContactLeadInput } from "./lib/leadValidation";
+import {
+  CLIENT_RATE_LIMIT_ERROR,
+  CLIENT_TOKEN_PATTERN,
+  CONTACT_LEAD_VALIDATION_ERROR,
+  validateLeadInput,
+  type ContactLeadInput,
+} from "./lib/leadValidation";
 
 const RATE_LIMIT_WINDOW_MS = 3_600_000;
 const RATE_LIMIT_MAX_SUBMISSIONS = 3;
 const GLOBAL_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
-const GLOBAL_RATE_LIMIT_MAX_SUBMISSIONS = 30;
+export const GLOBAL_RATE_LIMIT_MAX_SUBMISSIONS = 30;
+const CLIENT_RATE_LIMIT_WINDOW_MS = GLOBAL_RATE_LIMIT_WINDOW_MS;
+// One client must stop before it can fill the shared ceiling.
+export const CLIENT_RATE_LIMIT_MAX_SUBMISSIONS = 5;
 const EMAIL_RETRY_BATCH_SIZE = 20;
 const EMAIL_RETRY_MAX_ATTEMPTS = 3;
 const EMAIL_ATTEMPT_STALE_MS = 5 * 60 * 1000; // Aligned with cron retry threshold
@@ -183,20 +192,98 @@ export async function sendContactEmailNotification(
   return { status: "sent" };
 }
 
+export function splitContactSubmission(input: unknown): {
+  honeypotFilled: boolean;
+  clientToken?: string;
+  clientTokenMalformed: boolean;
+  lead: unknown;
+} {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return { honeypotFilled: false, clientTokenMalformed: false, lead: input };
+  }
+
+  const source = input as Record<string, unknown>;
+  const honeypot = source.hp_field;
+  const clientToken = source.clientToken;
+  const lead: Record<string, unknown> = {};
+  for (const key of Object.keys(source)) {
+    if (key === "hp_field" || key === "clientToken") continue;
+    lead[key] = source[key];
+  }
+
+  // Any present value except "" counts, including whitespace. Humans never see the field.
+  const honeypotFilled = honeypot !== undefined && honeypot !== "";
+
+  return {
+    honeypotFilled,
+    clientToken: typeof clientToken === "string" ? clientToken : undefined,
+    clientTokenMalformed: clientToken !== undefined && typeof clientToken !== "string",
+    lead,
+  };
+}
+
+// IP wins so a caller cannot mint a fresh budget by rotating clientToken.
+export function resolveContactClientKey(ip: string | null, clientToken: string | undefined): string {
+  const trimmedIp = ip?.trim() ?? "";
+  if (trimmedIp && trimmedIp.length <= 128) return `ip:${trimmedIp}`;
+  if (clientToken && CLIENT_TOKEN_PATTERN.test(clientToken)) return `token:${clientToken}`;
+  throw new ConvexError(CONTACT_LEAD_VALIDATION_ERROR);
+}
+
+async function hashRateLimitKey(key: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function readClientIp(ctx: MutationCtx): Promise<string | null> {
+  const read = ctx.meta?.getRequestMetadata;
+  if (typeof read !== "function") return null;
+  try {
+    const metadata = await read.call(ctx.meta);
+    return metadata?.ip ?? null;
+  } catch (error) {
+    // convex-test does not implement the request-metadata syscall. A real
+    // deployment that throws for another reason should still fail closed.
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("does not support async syscall")) return null;
+    throw error;
+  }
+}
+
 export const submitLead = mutation({
   // Validate the entire public payload in validateLeadInput so malformed shapes
   // receive the same generic error without Convex reflecting submitted values.
   args: v.any(),
   returns: v.object({ success: v.boolean() }),
   handler: async (ctx, args: ContactLeadInput) => {
-    const input: unknown = args;
-    const lead = validateLeadInput(input);
+    const submission = splitContactSubmission(args);
+    // Quiet drop: same success response, no lead, no email, no rate-limit row.
+    if (submission.honeypotFilled) return { success: true };
+    if (submission.clientTokenMalformed) {
+      throw new ConvexError(CONTACT_LEAD_VALIDATION_ERROR);
+    }
 
-    const cutoff = Date.now() - RATE_LIMIT_WINDOW_MS;
-    const globalCutoff = Date.now() - GLOBAL_RATE_LIMIT_WINDOW_MS;
+    const lead = validateLeadInput(submission.lead);
+    const clientKey = await hashRateLimitKey(
+      resolveContactClientKey(await readClientIp(ctx), submission.clientToken),
+    );
+    const now = Date.now();
+    const cutoff = now - RATE_LIMIT_WINDOW_MS;
+    const windowCutoff = now - CLIENT_RATE_LIMIT_WINDOW_MS;
+    const recentClient = await ctx.db
+      .query("contactRateLimits")
+      .withIndex("by_clientKey_and_createdAt", (q) =>
+        q.eq("clientKey", clientKey).gt("createdAt", windowCutoff),
+      )
+      .take(CLIENT_RATE_LIMIT_MAX_SUBMISSIONS);
+
+    if (recentClient.length >= CLIENT_RATE_LIMIT_MAX_SUBMISSIONS) {
+      throw new ConvexError(CLIENT_RATE_LIMIT_ERROR);
+    }
+
     const recentGlobal = await ctx.db
       .query("leads")
-      .withIndex("by_createdAt", (q) => q.gt("createdAt", globalCutoff))
+      .withIndex("by_createdAt", (q) => q.gt("createdAt", windowCutoff))
       .take(GLOBAL_RATE_LIMIT_MAX_SUBMISSIONS);
 
     if (recentGlobal.length >= GLOBAL_RATE_LIMIT_MAX_SUBMISSIONS) {
@@ -214,7 +301,8 @@ export const submitLead = mutation({
       throw new ConvexError("This email already sent several messages recently. Please wait before submitting again.");
     }
 
-    const leadId = await insertSubmittedLead(ctx, lead, Date.now(), Date.now());
+    const leadId = await insertSubmittedLead(ctx, lead, now, now);
+    await ctx.db.insert("contactRateLimits", { clientKey, createdAt: now });
 
     await ctx.scheduler.runAfter(0, internal.leads.sendContactEmail, {
       leadId,

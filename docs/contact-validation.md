@@ -4,7 +4,10 @@
 can reject malformed contact shapes expressed as valid Convex values with one generic client error:
 `We couldn't submit your request. Please check the form and try again.` The
 application then accepts only an object with `name`, `email`, `description`, and
-optional `budget`; unknown, missing, null, array, and non-string fields are rejected.
+optional `budget`, plus the abuse fields `hp_field` and `clientToken`. Those two
+are removed before lead validation. A non-empty `hp_field` returns success and
+stores nothing. `clientToken` must be a UUID when the mutation has no client IP.
+Any other unknown, missing, null, array, or non-string field is rejected.
 The mutation validates before it reads rate limits, writes a lead, or schedules the
 email action. It does not log rejected input.
 The generated client argument type remains strict. The contact form shows the fixed

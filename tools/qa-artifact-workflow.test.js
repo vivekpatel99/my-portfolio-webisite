@@ -20,7 +20,7 @@ describe('parallel CI and sanitized QA artifacts', () => {
   it('requires every independent suite even when a dependency fails or is skipped', () => {
     const gate = workflow.jobs['test-and-build'];
     expect([...gate.needs].sort()).toEqual([
-      'apache-service-qa', 'contact-qa', 'motion-qa', 'passive-qa', 'production-build', 'telemetry-qa', 'unit-tests',
+      'apache-service-qa', 'contact-qa', 'motion-qa', 'passive-qa', 'production-build', 'secret-scan', 'telemetry-qa', 'unit-tests',
     ]);
     expect(gate.if).toBe('${{ always() }}');
     const check = namedStep('test-and-build', 'Require every CI job to succeed');
