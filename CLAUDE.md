@@ -18,11 +18,14 @@ npm run dev          # Start dev server on port 3000
 # Production
 npm run build        # Generate sitemap + build for production
 npm run preview      # Preview production build on port 3000
+
+# Definition of done
+npm run verify       # Lint, unit tests, production build, regression QA
 ```
 
 ## Architecture
 
-This is a React portfolio website for Vivek Patel (vivekapatel.com), built with Vite and using a section-based single-page architecture.
+This is a multi-route React portfolio for Vivek Patel (vivekapatel.com). Routes live in `src/App.jsx` (home, case studies, project pages, services, contact, legal, data policy). Home is a stack of sections. Package manager is npm, including CI.
 
 ### Tech Stack
 - **React 18** with react-router-dom for routing
@@ -35,7 +38,7 @@ This is a React portfolio website for Vivek Patel (vivekapatel.com), built with 
 ### Key Structure
 
 - `src/pages/` - Route pages (Home, Contact, Project/:projectId, Legal, DataPolicy)
-- `src/components/` - Home page sections (Hero, ProofStrip, Portfolio, Services, Testimonials, About, CTA) and shared components
+- `src/components/` - Home page sections (Hero, Portfolio, Services, Testimonials, About, CTA) and shared components
 - `src/components/ui/` - Radix-based UI primitives (button, input, toast, select, etc.)
 - `src/lib/utils.js` - Contains `cn()` helper for Tailwind class merging
 - `src/config/links.js` - External links configuration
@@ -50,16 +53,4 @@ This is a React portfolio website for Vivek Patel (vivekapatel.com), built with 
 ### Animations
 `SectionAnimator` component wraps home page sections for scroll-triggered animations via Framer Motion.
 
-<!-- convex-ai-start -->
-
-This project uses [Convex](https://convex.dev) as its backend.
-
-When working on Convex code, **always read
-`convex/_generated/ai/guidelines.md` first** for important guidelines on
-how to correctly use Convex APIs and patterns. The file contains rules that
-override what you may have learned about Convex from training data.
-
-Convex agent skills for common tasks can be installed by running
-`npx convex ai-files install`.
-
-<!-- convex-ai-end -->
+Convex backend rules are in `AGENTS.md`. Read `convex/_generated/ai/guidelines.md` before editing Convex code.

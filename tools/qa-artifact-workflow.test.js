@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
+import { suites } from './run-regression-qa.js';
 
 const workflow = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
 const stepsFor = (job) => workflow.jobs[job].steps;
@@ -20,7 +21,7 @@ describe('parallel CI and sanitized QA artifacts', () => {
   it('requires every independent suite even when a dependency fails or is skipped', () => {
     const gate = workflow.jobs['test-and-build'];
     expect([...gate.needs].sort()).toEqual([
-      'apache-service-qa', 'contact-qa', 'motion-qa', 'passive-qa', 'production-build', 'telemetry-qa', 'unit-tests',
+      'apache-service-qa', 'contact-qa', 'lint', 'motion-qa', 'passive-qa', 'production-build', 'regression-qa', 'telemetry-qa', 'unit-tests',
     ]);
     expect(gate.if).toBe('${{ always() }}');
     const check = namedStep('test-and-build', 'Require every CI job to succeed');
@@ -34,7 +35,7 @@ describe('parallel CI and sanitized QA artifacts', () => {
   it('keeps every browser container aligned with the locked Playwright version', async () => {
     const lockfile = JSON.parse(await readFile(new URL('../package-lock.json', import.meta.url), 'utf8'));
     const browserVersion = lockfile.packages['node_modules/@playwright/test'].version;
-    for (const job of ['passive-qa', 'contact-qa', 'motion-qa', 'telemetry-qa']) {
+    for (const job of ['passive-qa', 'contact-qa', 'motion-qa', 'telemetry-qa', 'regression-qa']) {
       expect(workflow.jobs[job].container).toBe(`mcr.microsoft.com/playwright:v${browserVersion}-noble`);
       // The pinned container already provides matching browsers.
       expect(stepsFor(job).some((step) => step.run?.includes('playwright install'))).toBe(false);
@@ -141,5 +142,16 @@ describe('parallel CI and sanitized QA artifacts', () => {
     ]);
     expect(upload.with['if-no-files-found']).toBe('ignore');
     expect(upload.with['retention-days']).toBe(7);
+  });
+
+  it('runs the hand regression suites from one script, in matrix order, against the shared build', () => {
+    const job = workflow.jobs['regression-qa'];
+    expect(job.needs).toBe('production-build');
+    expect(job.strategy['fail-fast']).toBe(false);
+    expect(job.strategy.matrix.suite).toEqual(suites.map((suite) => suite.name));
+    expect(namedStep('regression-qa', 'Run regression QA').run)
+      .toBe('node tools/run-regression-qa.js --suite ${{ matrix.suite }}');
+    expect(namedStep('lint', 'Run ESLint').run).toBe('npm run lint');
+    expect(workflow.jobs.lint.needs).toBeUndefined();
   });
 });

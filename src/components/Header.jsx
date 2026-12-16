@@ -115,6 +115,9 @@ const Header = ({ staticNavigation = false }) => {
     };
 
     window.addEventListener('keydown', handleKeyDown);
+    // Copy the nodes now. Reading the refs inside cleanup races a later render.
+    const desktopEstimateButton = desktopEstimateRef.current;
+    const menuToggleButton = toggleButtonRef.current;
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       desktopQuery.removeEventListener('change', handleDesktopChange);
@@ -133,7 +136,7 @@ const Header = ({ staticNavigation = false }) => {
         }
         element.inert = inert;
       });
-      const focusTarget = desktopQuery.matches ? desktopEstimateRef.current : toggleButtonRef.current;
+      const focusTarget = desktopQuery.matches ? desktopEstimateButton : menuToggleButton;
       focusTarget?.focus({ preventScroll: true });
     };
   }, [isOpen]);
