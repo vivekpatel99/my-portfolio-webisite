@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const script = fileURLToPath(new URL('./check-ci-results.js', import.meta.url));
 const successfulJobs = {
+  lint: { result: 'success' },
   'unit-tests': { result: 'success' },
   'production-build': { result: 'success' },
   'passive-qa': { result: 'success' },
@@ -12,6 +13,7 @@ const successfulJobs = {
   'motion-qa': { result: 'success' },
   'telemetry-qa': { result: 'success' },
   'apache-service-qa': { result: 'success' },
+  'regression-qa': { result: 'success' },
 };
 const runGate = (results) => spawnSync(process.execPath, [script], {
   env: { ...process.env, CI_JOB_RESULTS: results },

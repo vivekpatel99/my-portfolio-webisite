@@ -90,9 +90,15 @@ older runs for the same pull request. Pushes to `develop` and `main` use one
 concurrency group per commit, so no integration or release run is cancelled or
 dropped while pending.
 
-Unit tests, the production build, contact lifecycle QA, reduced-motion QA, and
+Lint, unit tests, the production build, contact lifecycle QA, reduced-motion QA, and
 fake telemetry QA run independently; contact lifecycle QA is split into three
-test-level shards. Apache service-route QA and six passive browser QA shards
+test-level shards. `npm run lint` is ESLint (flat config). `npm run verify` runs
+lint, unit tests, the production build, and `npm run qa:regressions` in that
+order; CI runs the same scripts as separate jobs. Regression QA is one matrix
+leg per hand-run Playwright config (action-family, budget, color-scheme,
+consent-layout, contact-social-targets, entry-bundle, footer-targets,
+navigation-ctas, route-metadata, semantics, typography) against the shared
+production bundle. Apache service-route QA and six passive browser QA shards
 (four Chromium, two WebKit) consume the same validated production build, whose archive preserves hidden
 deployment files such as `.htaccess`. Each shard publishes its
 own reconstructed, sanitized JSON

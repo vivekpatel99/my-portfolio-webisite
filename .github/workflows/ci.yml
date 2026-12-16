@@ -21,6 +21,20 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   VITE_CONVEX_URL: ${{ vars.VITE_CONVEX_URL || vars.PRODUCTION_CONVEX_URL || vars.CONVEX_URL || secrets.VITE_CONVEX_URL || secrets.PRODUCTION_CONVEX_URL || secrets.CONVEX_URL }}
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Run ESLint
+        run: npm run lint
   unit-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -300,10 +314,57 @@ jobs:
         run: npm run qa:telemetry-boundary
       - name: Verify production Replay consent lifecycle with synthetic transport
         run: npm run qa:replay-consent
+  regression-qa:
+    needs: production-build
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - action-family
+          - budget
+          - color-scheme
+          - consent-layout
+          - contact-social-targets
+          - entry-bundle
+          - footer-targets
+          - navigation-ctas
+          - route-metadata
+          - semantics
+          - typography
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.60.0-noble
+    timeout-minutes: 30
+    env:
+      QA_LOCAL_ONLY: "1"
+      QA_ARTIFACT_SAFE_MODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Trust the mounted checkout for repository checks
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: production-dist
+          path: ${{ runner.temp }}/production-dist
+      - name: Restore production bundle
+        run: tar -xzf "$RUNNER_TEMP/production-dist/production-dist.tar.gz"
+      - name: Run regression QA
+        env:
+          QA_PREVIEW_URL: http://127.0.0.1:3000
+          QA_LOCAL_ONLY: "1"
+          QA_ARTIFACT_SAFE_MODE: "1"
+        run: node tools/run-regression-qa.js --suite ${{ matrix.suite }}
   test-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs:
+      - lint
       - unit-tests
       - production-build
       - apache-service-qa
@@ -311,6 +372,7 @@ jobs:
       - contact-qa
       - motion-qa
       - telemetry-qa
+      - regression-qa
     if: ${{ always() }}
     steps:
       - uses: actions/checkout@v4

@@ -22,7 +22,7 @@ const DRAWER_CASES = [
 ];
 const RECT_TOLERANCE = 0.5;
 
-const useNecessaryOnlyConsent = (page) => page.addInitScript(() => {
+const installNecessaryOnlyConsent = (page) => page.addInitScript(() => {
   localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
 });
 
@@ -104,7 +104,7 @@ const expectDrawerScrollable = (menu) => expect.poll(
 const openDrawer = async (page, { route, viewport, motion }) => {
   await page.setViewportSize(viewport);
   await page.emulateMedia({ reducedMotion: motion });
-  await useNecessaryOnlyConsent(page);
+  await installNecessaryOnlyConsent(page);
   await page.goto(route);
   await page.waitForLoadState('domcontentloaded');
 

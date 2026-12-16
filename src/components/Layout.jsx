@@ -116,7 +116,9 @@ const Layout = () => {
         />
         <main id="main-content" className="flex-grow">
           <RouteErrorBoundary resetKey={location.key}>
-            <Suspense fallback={<RouteLoading />}>
+            {/* Keyed by path so a lazy fallback replaces the previous page.
+                An unkeyed fragment child keeps the old headings mounted beside RouteLoading. */}
+            <Suspense key={location.pathname} fallback={<RouteLoading />}>
               <Outlet />
             </Suspense>
           </RouteErrorBoundary>

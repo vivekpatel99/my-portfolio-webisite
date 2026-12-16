@@ -24,7 +24,11 @@ test.beforeEach(async ({ page }) => {
 async function openCarousel(page) {
   await page.goto('/');
   const section = page.locator('#testimonials');
-  await section.scrollIntoViewIfNeeded();
+  // Static HTML is still in #root when goto's load event fires. React 18 commits
+  // the replacement on a later turn, so the first node can detach mid-scroll.
+  await expect(async () => {
+    await section.scrollIntoViewIfNeeded();
+  }).toPass({ timeout: 10_000 });
   const carousel = section.getByRole('region', { name: 'Client testimonials' });
   await expect(carousel).toBeVisible();
   return {

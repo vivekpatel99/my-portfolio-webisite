@@ -21,6 +21,10 @@ test.afterEach(async ({ context }) => {
 });
 
 async function inspectActions(page) {
+  // The lazy-route fallback is its own h1. Measuring before it unmounts either
+  // hits two headings or scores the placeholder instead of the page.
+  await expect(page.getByRole('heading', { name: 'Loading page', exact: true })).toHaveCount(0);
+  await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('h1')).toBeVisible();
   const actions = page.locator('.detection-action:visible');
   expect(await actions.count()).toBeGreaterThan(0);

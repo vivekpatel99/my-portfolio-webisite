@@ -79,31 +79,55 @@ const Testimonials = () => {
         }
     };
 
-    const trackCardMovement = (event) => {
-        const gesture = cardGesture.current;
-        if (gesture && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 10) {
-            gesture.cancelled = true;
-        }
-    };
-    const handleCardClick = (event) => {
-        const gesture = cardGesture.current;
-        cardGesture.current = null;
-        // Keyboard activation stays native, even if text remains selected.
-        if (event.detail === 0 || event.defaultPrevented) return;
-        const selection = window.getSelection();
-        const selectingCardText = selection && !selection.isCollapsed
-            && (event.currentTarget.contains(selection.anchorNode)
-                || event.currentTarget.contains(selection.focusNode));
-        if (gesture?.cancelled || selectingCardText) {
-            event.preventDefault();
-            return;
-        }
-        // Footer clicks keep native modified-click behavior and must not be forwarded twice.
-        if (event.target.closest('a')) return;
-        if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-            profileLinkRef.current?.click();
-        }
-    };
+    const cardRef = useRef(null);
+    // Mouse shortcut to the profile link. The slide stays a non-interactive group so the
+    // quote remains readable; keyboard users activate "View my Upwork profile" directly.
+    useEffect(() => {
+        const card = cardRef.current;
+        if (!card) return undefined;
+        const onPointerDown = (event) => {
+            cardGesture.current = { x: event.clientX, y: event.clientY, cancelled: false };
+        };
+        const onPointerMove = (event) => {
+            const gesture = cardGesture.current;
+            if (gesture && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 10) {
+                gesture.cancelled = true;
+            }
+        };
+        const onPointerCancel = () => {
+            if (cardGesture.current) cardGesture.current.cancelled = true;
+        };
+        const onClick = (event) => {
+            const gesture = cardGesture.current;
+            cardGesture.current = null;
+            // Keyboard activation stays native, even if text remains selected.
+            if (event.detail === 0 || event.defaultPrevented) return;
+            const selection = window.getSelection();
+            const selectingCardText = selection && !selection.isCollapsed
+                && (card.contains(selection.anchorNode) || card.contains(selection.focusNode));
+            if (gesture?.cancelled || selectingCardText) {
+                event.preventDefault();
+                return;
+            }
+            // Footer clicks keep native modified-click behavior and must not be forwarded twice.
+            if (event.target.closest('a')) return;
+            if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                profileLinkRef.current?.click();
+            }
+        };
+        card.addEventListener('pointerdown', onPointerDown);
+        card.addEventListener('pointermove', onPointerMove);
+        card.addEventListener('pointerup', onPointerMove);
+        card.addEventListener('pointercancel', onPointerCancel);
+        card.addEventListener('click', onClick);
+        return () => {
+            card.removeEventListener('pointerdown', onPointerDown);
+            card.removeEventListener('pointermove', onPointerMove);
+            card.removeEventListener('pointerup', onPointerMove);
+            card.removeEventListener('pointercancel', onPointerCancel);
+            card.removeEventListener('click', onClick);
+        };
+    }, []);
 
     const testimonial = testimonials[activeIndex];
 
@@ -130,20 +154,12 @@ const Testimonials = () => {
                     onBlur={handleFocusOut}
                 >
                     <div
+                        ref={cardRef}
                         role="group"
                         aria-roledescription="slide"
                         aria-label={`${activeIndex + 1} of ${testimonials.length}`}
                         aria-live={isRotating ? 'off' : 'polite'}
                         className="field testimonial-card detection-panel relative min-h-[337px] flex flex-col min-w-0 transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#a78bfa]"
-                        onPointerDown={(event) => {
-                            cardGesture.current = { x: event.clientX, y: event.clientY, cancelled: false };
-                        }}
-                        onPointerMove={trackCardMovement}
-                        onPointerUp={trackCardMovement}
-                        onPointerCancel={() => {
-                            if (cardGesture.current) cardGesture.current.cancelled = true;
-                        }}
-                        onClick={handleCardClick}
                     >
                         <DetectionLabel>
                             TESTIMONIAL · <b className="font-medium">{testimonial.clientName}</b>
