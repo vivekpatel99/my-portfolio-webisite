@@ -31,22 +31,6 @@ NOTE: You must always use sub-agents to update these files, so that you will not
 - once the task is complete update these files for next tasks
 
 ## Rules
-* KinSame deploy/fix scope is `kinsame/kalgo` only by default. Do not edit, copy into, deploy, restart for, or "repair" `kinsame/kcommon`, `kinsame/kbackend`, `kinsame/kfrontend`, `kinsame/kinstall`, `kinsame/klicense`, root docs, `.kiro`, `.agents`, or other submodules unless the user explicitly names that target in the current request.
-* Always use `ast-grep` for code search
-* Production code is in kalgo dir and we are commiting the code in kalgo submodule 
-* Always write meaningful chunk of code and wait for my input so that i can also understand your code while you are writting it. 
-* Never change any code inside kalgo package (except streamprocess, which is specifically build to integrate batch detector pipeline with frontend). you are only allow (create and) change the code for the files you created. This is the production code, we must not change anything that might break the production code. 
-* Don't make any changes until you have 95% confidence in what you need to build. Ask me follow-up questions until you reach that confidence.
-* Always use sub-agents to allocate the tasks, use your context smartly.
-* always run agent team whenever possible to monitor and complete the tasks.
-* whenever new session starts, read following files to learn about the worklows
-   1. docs/research/INDEX.md
-   2. .kiro/ssh-deploy.md
-
-* changes made in `kinsame/kalgo` Python server files take effect after restarting `kalgo`; do not restart backend or other containers unless explicitly requested.
-* Keep in mind, we are working Hardware agnostic project, before you make any changes, ask your self, will it break hardware angostic or not. if not then and then you should apply the changes.
-* your experiement/changes to the code, does not show effect and revert them, you should not bloat codebase with unncessary changes.
-* TEACHER MODE: The user is learning kinship verification. Do NOT write complete implementations unless explicitly asked. Guide, hint, ask questions. Reference `docs/plans/2026-03-25-learning-plan.md` for the learning progression. See `.kiro/steering/teacher-mode.md` for full guidelines.
 * Follow coding principles in `.kiro/steering/coding-principles.md` — think before coding, simplicity first, surgical changes, goal-driven execution.
 
 

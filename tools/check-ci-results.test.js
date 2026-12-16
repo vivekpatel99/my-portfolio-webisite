@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 const script = fileURLToPath(new URL('./check-ci-results.js', import.meta.url));
 const successfulJobs = {
   'unit-tests': { result: 'success' },
+  'secret-scan': { result: 'success' },
   'production-build': { result: 'success' },
   'passive-qa': { result: 'success' },
   'contact-qa': { result: 'success' },

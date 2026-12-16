@@ -16,11 +16,13 @@ const DIAGNOSTIC_FRAGMENTS = ['Request ID', 'synthetic-audit', 'CONVEX', 'Server
 const CONTACT_LEAD_VALIDATION_ERROR = "We couldn't submit your request. Please check the form and try again.";
 const GLOBAL_RATE_LIMIT_ERROR = 'The site is receiving too many requests. Please wait a few minutes and try again.';
 const EMAIL_RATE_LIMIT_ERROR = 'This email already sent several messages recently. Please wait before submitting again.';
+const CLIENT_RATE_LIMIT_ERROR = 'Too many requests from this device. Please wait a few minutes and try again.';
 const SUBMIT_FAILURE_MESSAGES = [
   SAFE_FAILURE_MESSAGE,
   CONTACT_LEAD_VALIDATION_ERROR,
   GLOBAL_RATE_LIMIT_ERROR,
   EMAIL_RATE_LIMIT_ERROR,
+  CLIENT_RATE_LIMIT_ERROR,
 ];
 const SELECTED_BUDGET = '€5k-€10k';
 const closingContexts = new WeakSet();
@@ -1015,6 +1017,11 @@ const structuredFailures = [
     errorData: EMAIL_RATE_LIMIT_ERROR,
     expectedMessage: EMAIL_RATE_LIMIT_ERROR,
   },
+  {
+    title: 'per-client rate limit',
+    errorData: CLIENT_RATE_LIMIT_ERROR,
+    expectedMessage: CLIENT_RATE_LIMIT_ERROR,
+  },
 ];
 
 for (const { title, errorData, expectedMessage } of structuredFailures) {
@@ -1045,3 +1052,36 @@ for (const { title, errorData, expectedMessage } of structuredFailures) {
     expect(transport.state.mutations).toHaveLength(1);
   });
 }
+
+test('honeypot stays clipped and is still submitted with a client token', async ({ page, contactTransport: transport }) => {
+  await page.goto('/contact/');
+  const trap = page.locator('input[name="hp_field"]');
+  await expect(trap).toHaveCount(1);
+  await expect(trap).toHaveAttribute('tabindex', '-1');
+  await expect(trap).toHaveAttribute('autocomplete', 'off');
+  await expect(page.getByRole('textbox', { name: /leave this field empty/i })).toHaveCount(0);
+  const clipped = await trap.evaluate((element) => {
+    const host = element.closest('[aria-hidden="true"]');
+    const rect = host?.getBoundingClientRect();
+    return Boolean(host) && rect?.width === 0 && rect?.height === 0;
+  });
+  expect(clipped).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  await fillContactForm(page);
+  await trap.evaluate((element) => {
+    const descriptor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+    descriptor.set.call(element, 'https://spam.example');
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.locator('form[data-sensitive-telemetry]').evaluate((element) => element.requestSubmit());
+  await expect.poll(() => transport.state.mutations.length).toBe(1);
+  const payload = transport.state.mutations[0].args[0];
+  expect(payload.hp_field).toBe('https://spam.example');
+  expect(payload.clientToken).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  expect(payload).toMatchObject({
+    name: 'Synthetic QA Contact',
+    email: 'qa-contact@example.invalid',
+    description: 'Synthetic transport lifecycle test.',
+  });
+});

@@ -10,10 +10,22 @@ import {
   insertSubmittedLead,
   sendContactEmailNotification,
 } from "./leads";
-import { CONTACT_LEAD_VALIDATION_ERROR, type ContactLeadInput } from "./lib/leadValidation";
+import {
+  CLIENT_RATE_LIMIT_ERROR,
+  CONTACT_LEAD_VALIDATION_ERROR,
+  type ContactLeadInput,
+} from "./lib/leadValidation";
 import schema from "./schema";
+import {
+  CLIENT_RATE_LIMIT_MAX_SUBMISSIONS,
+  GLOBAL_RATE_LIMIT_MAX_SUBMISSIONS,
+  resolveContactClientKey,
+  splitContactSubmission,
+} from "./leads";
 
 const modules = import.meta.glob("./**/*.ts");
+const CLIENT_A = "11111111-1111-4111-8111-111111111111";
+const CLIENT_B = "22222222-2222-4222-8222-222222222222";
 
 describe("submitLead", () => {
   it("retains the typed client argument contract", () => {
@@ -29,6 +41,7 @@ describe("submitLead", () => {
   it("CVX-001: inserts a valid lead with budget", async () => {
     const t = convexTest(schema, modules);
     const result = await t.mutation(api.leads.submitLead, {
+      clientToken: CLIENT_A,
       name: "Jane Doe",
       email: "jane@example.com",
       budget: "€5k-€10k",
@@ -48,6 +61,7 @@ describe("submitLead", () => {
   it("CVX-002: allows optional budget", async () => {
     const t = convexTest(schema, modules);
     await t.mutation(api.leads.submitLead, {
+      clientToken: CLIENT_A,
       name: "Jane Doe",
       email: "jane@example.com",
       description: "Project without budget.",
@@ -105,6 +119,7 @@ describe("submitLead", () => {
     const t = convexTest(schema, modules);
     await expect(
       t.mutation(api.leads.submitLead, {
+        clientToken: CLIENT_A,
         name: "",
         email: "jane@example.com",
         description: "Valid description.",
@@ -118,6 +133,7 @@ describe("submitLead", () => {
     const t = convexTest(schema, modules);
     await expect(
       t.mutation(api.leads.submitLead, {
+        clientToken: CLIENT_A,
         name: " \t\n ",
         email: "jane@example.com",
         description: "Valid description.",
@@ -131,6 +147,7 @@ describe("submitLead", () => {
     const t = convexTest(schema, modules);
     await expect(
       t.mutation(api.leads.submitLead, {
+        clientToken: CLIENT_A,
         name: "Jane",
         email: "   ",
         description: "Valid description.",
@@ -142,6 +159,7 @@ describe("submitLead", () => {
     const t = convexTest(schema, modules);
     await expect(
       t.mutation(api.leads.submitLead, {
+        clientToken: CLIENT_A,
         name: "Jane",
         email: "jane@example.com",
         description: "   ",
@@ -154,6 +172,7 @@ describe("submitLead", () => {
     for (const email of ["not-an-email", "a@", "@b.com"]) {
       await expect(
         t.mutation(api.leads.submitLead, {
+          clientToken: CLIENT_A,
           name: "Jane",
           email,
           description: "Valid description.",
@@ -166,6 +185,7 @@ describe("submitLead", () => {
     const t = convexTest(schema, modules);
     await expect(
       t.mutation(api.leads.submitLead, {
+        clientToken: CLIENT_A,
         name: "Jane",
         email: "jane@example.com",
         budget: "€999k",
@@ -178,6 +198,7 @@ describe("submitLead", () => {
     const t = convexTest(schema, modules);
     await expect(
       t.mutation(api.leads.submitLead, {
+        clientToken: CLIENT_A,
         name: "x".repeat(201),
         email: "jane@example.com",
         description: "Valid description.",
@@ -189,6 +210,7 @@ describe("submitLead", () => {
     const t = convexTest(schema, modules);
     await expect(
       t.mutation(api.leads.submitLead, {
+        clientToken: CLIENT_A,
         name: "Jane",
         email: "jane@example.com",
         description: "x".repeat(5001),
@@ -200,6 +222,7 @@ describe("submitLead", () => {
     const t = convexTest(schema, modules);
     const payload = "<script>alert(1)</script>";
     await t.mutation(api.leads.submitLead, {
+      clientToken: CLIENT_A,
       name: payload,
       email: "jane@example.com",
       description: "Valid description.",
@@ -211,6 +234,7 @@ describe("submitLead", () => {
   it("CVX-012: accepts unicode and emoji", async () => {
     const t = convexTest(schema, modules);
     await t.mutation(api.leads.submitLead, {
+      clientToken: CLIENT_A,
       name: "Jane 🚀",
       email: "jane@example.com",
       description: "项目说明",
@@ -300,13 +324,14 @@ describe("submitLead", () => {
     };
     for (const email of [" CANONICAL@EXAMPLE.COM ", "Canonical@example.com", canonical.email]) {
       await t.mutation(api.leads.submitLead, {
+        clientToken: CLIENT_A,
         name: `  ${canonical.name}  `,
         email,
         budget: `  ${canonical.budget}  `,
         description: "  First line\r\n\tSecond line\rThird line  ",
       });
     }
-    await expect(t.mutation(api.leads.submitLead, canonical)).rejects.toThrow(
+    await expect(t.mutation(api.leads.submitLead, { ...canonical, clientToken: CLIENT_A })).rejects.toThrow(
       /This email already sent several messages recently/,
     );
     const leads = await t.run((ctx) => ctx.db.query("leads").collect());
@@ -323,6 +348,7 @@ describe("submitLead", () => {
       name: "Jane",
       email: "rate-limit@example.com",
       description: "Rate limit check.",
+    clientToken: CLIENT_A,
     };
     for (let i = 0; i < 3; i++) {
       await t.mutation(api.leads.submitLead, input);
@@ -353,6 +379,7 @@ describe("submitLead", () => {
 
     await expect(
       t.mutation(api.leads.submitLead, {
+        clientToken: CLIENT_A,
         name: "Jane",
         email: "global-limit@example.com",
         description: "Global throttle should reject.",
@@ -392,6 +419,7 @@ describe("submitLead", () => {
 
     await expect(
       t.mutation(api.leads.submitLead, {
+        clientToken: CLIENT_A,
         name: "Jane",
         email,
         description: "Boundary submit should pass.",
@@ -413,6 +441,7 @@ describe("submitLead", () => {
       name: "Jane",
       email: "jane@example.com",
       description: "Same inquiry twice.",
+    clientToken: CLIENT_A,
     };
     await Promise.all([
       t.mutation(api.leads.submitLead, input),
@@ -420,6 +449,99 @@ describe("submitLead", () => {
     ]);
     const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
     expect(leads).toHaveLength(2);
+  });
+
+  it("drops a honeypot submission without storing a lead or scheduling email", async () => {
+    const t = convexTest(schema, modules);
+    for (const hpField of ["https://spam.example", "   "]) {
+      const result = await t.mutation(api.leads.submitLead, {
+        name: "Bot",
+        email: "not-an-email",
+        description: "",
+        hp_field: hpField,
+      clientToken: CLIENT_A,
+      });
+      expect(result).toEqual({ success: true });
+    }
+    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    const limits = await t.run(async (ctx) => ctx.db.query("contactRateLimits").collect());
+    const scheduled = await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(leads).toHaveLength(0);
+    expect(limits).toHaveLength(0);
+    expect(scheduled).toHaveLength(0);
+  });
+
+  it("does not let one client flood block a different client", async () => {
+    expect(CLIENT_RATE_LIMIT_MAX_SUBMISSIONS).toBeLessThan(GLOBAL_RATE_LIMIT_MAX_SUBMISSIONS);
+    const t = convexTest(schema, modules);
+    for (let i = 0; i < CLIENT_RATE_LIMIT_MAX_SUBMISSIONS; i++) {
+      await t.mutation(api.leads.submitLead, {
+        name: "Client A",
+        email: `flood-a-${i}@example.com`,
+        description: "Flood.",
+      clientToken: CLIENT_A,
+      });
+    }
+    await expect(
+      t.mutation(api.leads.submitLead, {
+        name: "Client A",
+        email: "flood-a-extra@example.com",
+        description: "Flood.",
+      clientToken: CLIENT_A,
+      }),
+    ).rejects.toThrow(CLIENT_RATE_LIMIT_ERROR);
+    await expect(
+      t.mutation(api.leads.submitLead, {
+        name: "Client B",
+        email: "flood-b@example.com",
+        description: "Still open.",
+        clientToken: CLIENT_B,
+      }),
+    ).resolves.toEqual({ success: true });
+    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    expect(leads).toHaveLength(CLIENT_RATE_LIMIT_MAX_SUBMISSIONS + 1);
+    expect(leads.some((lead) => lead.email === "flood-b@example.com")).toBe(true);
+  });
+
+  it("rejects a submission that has no client IP and no valid client token", async () => {
+    const t = convexTest(schema, modules);
+    await expect(
+      t.mutation(api.leads.submitLead, {
+        name: "Jane",
+        email: "jane@example.com",
+        description: "Valid description.",
+      }),
+    ).rejects.toThrow(CONTACT_LEAD_VALIDATION_ERROR);
+    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    expect(leads).toHaveLength(0);
+  });
+});
+
+describe("contact client key", () => {
+  it("keeps one budget per IP and falls back to a validated token", () => {
+    expect(resolveContactClientKey("203.0.113.5", CLIENT_A)).toBe("ip:203.0.113.5");
+    expect(resolveContactClientKey(" 203.0.113.5 ", CLIENT_B)).toBe("ip:203.0.113.5");
+    expect(resolveContactClientKey("203.0.113.9", CLIENT_A)).toBe("ip:203.0.113.9");
+    expect(resolveContactClientKey(null, CLIENT_A)).toBe(`token:${CLIENT_A}`);
+    expect(() => resolveContactClientKey(null, "not-a-token")).toThrow(CONTACT_LEAD_VALIDATION_ERROR);
+    expect(() => resolveContactClientKey("", undefined)).toThrow(CONTACT_LEAD_VALIDATION_ERROR);
+  });
+
+  it("treats a non-empty honeypot as filled and strips abuse fields before validation", () => {
+    expect(splitContactSubmission({
+      name: "Jane",
+      email: "jane@example.com",
+      description: "Hello",
+      hp_field: "",
+    clientToken: CLIENT_A,
+    })).toEqual({
+      honeypotFilled: false,
+      clientToken: CLIENT_A,
+      clientTokenMalformed: false,
+      lead: { name: "Jane", email: "jane@example.com", description: "Hello" },
+    });
+    expect(splitContactSubmission({ hp_field: "https://spam.example", clientToken: 12 }).honeypotFilled).toBe(true);
+    expect(splitContactSubmission({ clientToken: 12 }).clientTokenMalformed).toBe(true);
   });
 });
 

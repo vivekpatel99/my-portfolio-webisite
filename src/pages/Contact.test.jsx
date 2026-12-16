@@ -41,8 +41,11 @@ function unloadIsPrevented() {
   return event.defaultPrevented;
 }
 
+const CONTACT_CLIENT_TOKEN = "11111111-1111-4111-8111-111111111111";
 const GLOBAL_RATE_LIMIT_ERROR =
   "The site is receiving too many requests. Please wait a few minutes and try again.";
+const CLIENT_RATE_LIMIT_ERROR =
+  "Too many requests from this device. Please wait a few minutes and try again.";
 const EMAIL_RATE_LIMIT_ERROR =
   "This email already sent several messages recently. Please wait before submitting again.";
 const SAFE_SUBMIT_FAILURE =
@@ -54,6 +57,10 @@ function errorWithMessage(message, data) {
   const error = new Error(message);
   if (data !== undefined) error.data = data;
   return error;
+}
+
+function submittedLead(fields) {
+  return { clientToken: CONTACT_CLIENT_TOKEN, hp_field: "", ...fields };
 }
 
 function chooseBudget(container, value) {
@@ -102,6 +109,7 @@ vi.mock("react-helmet", () => ({
 describe("Contact form", () => {
   beforeEach(() => {
     cleanup();
+    localStorage.setItem("contactClient:v1", CONTACT_CLIENT_TOKEN);
     vi.clearAllMocks();
     mockSubmitLead.mockResolvedValue({ success: true });
   });
@@ -415,12 +423,33 @@ describe("Contact form", () => {
     });
     fireEvent.submit(container.querySelector("form"));
     await waitFor(() => {
-      expect(mockSubmitLead).toHaveBeenCalledWith({
+      expect(mockSubmitLead).toHaveBeenCalledWith(submittedLead({
         name: "Jane Doe",
         email: "jane@example.com",
         budget: undefined,
         description: "Need help with a CV pipeline.",
-      });
+      }));
+    });
+  });
+
+  it("keeps the honeypot out of the accessibility tree and submits it when filled", async () => {
+    const { container } = render(<Contact />);
+    const trap = container.querySelector('input[name="hp_field"]');
+    expect(trap).toBeTruthy();
+    expect(trap.closest('[aria-hidden="true"]')).toBeTruthy();
+    expect(trap.tabIndex).toBe(-1);
+    expect(screen.queryByRole("textbox", { name: /leave this field empty/i })).toBeNull();
+    fireEvent.change(trap, { target: { name: "hp_field", value: "https://spam.example" } });
+    fillValidLead(container);
+    fireEvent.submit(container.querySelector("form"));
+    await waitFor(() => {
+      expect(mockSubmitLead).toHaveBeenCalledWith(submittedLead({
+        name: "Jane Doe",
+        email: "jane@example.com",
+        budget: undefined,
+        description: "Need help.",
+        hp_field: "https://spam.example",
+      }));
     });
   });
 
@@ -454,12 +483,12 @@ describe("Contact form", () => {
       description: ` ${'d'.repeat(4997)}\r\n\td `,
     }));
     fireEvent.submit(container.querySelector('form'));
-    await waitFor(() => expect(mockSubmitLead).toHaveBeenCalledWith({
+    await waitFor(() => expect(mockSubmitLead).toHaveBeenCalledWith(submittedLead({
       name: 'n'.repeat(200),
       email: `${'a'.repeat(249)}@b.cd`,
       budget: '€5k-€10k',
       description: `${'d'.repeat(4997)}\n\td`,
-    }));
+    })));
     draft.unmount();
   });
 
@@ -512,7 +541,7 @@ describe("Contact form", () => {
     expect(budget.getAttribute('aria-invalid')).toBe('false');
     expect(screen.queryByText('Choose one of the listed budget ranges, or leave it blank.')).toBeNull();
     fireEvent.submit(container.querySelector('form'));
-    await waitFor(() => expect(mockSubmitLead).toHaveBeenCalledWith({ name: 'Jane', email: 'jane@example.com', budget: undefined, description: 'Details' }));
+    await waitFor(() => expect(mockSubmitLead).toHaveBeenCalledWith(submittedLead({ name: 'Jane', email: 'jane@example.com', budget: undefined, description: 'Details' })));
     draft.unmount();
   });
 
@@ -653,12 +682,12 @@ describe("Contact form", () => {
     fireEvent.submit(container.querySelector('form'));
 
     await waitFor(() => {
-      expect(mockSubmitLead).toHaveBeenCalledWith({
+      expect(mockSubmitLead).toHaveBeenCalledWith(submittedLead({
         name: 'Jane Doe',
         email: 'jane@example.com',
         budget: undefined,
         description: 'Need help.',
-      });
+      }));
     });
     const receipt = await screen.findByRole('status', { name: 'Request received' });
     expect(receipt.textContent.toLowerCase()).not.toMatch(/sent|delivered/);
@@ -818,12 +847,12 @@ describe("Contact form", () => {
     fireEvent.submit(container.querySelector('form'));
 
     await waitFor(() => {
-      expect(mockSubmitLead).toHaveBeenCalledWith({
+      expect(mockSubmitLead).toHaveBeenCalledWith(submittedLead({
         name: 'Jane Doe',
         email: 'jane@example.com',
         budget: '< €5k',
         description: 'Need help.',
-      });
+      }));
     });
   });
 
@@ -949,12 +978,12 @@ describe('#230: contact outcome focus and receipt', () => {
     await user.keyboard('{Enter}');
     await waitFor(() => expect(receipt()).not.toBeNull());
     expect(mockSubmitLead).toHaveBeenCalledTimes(2);
-    expect(mockSubmitLead).toHaveBeenLastCalledWith({
+    expect(mockSubmitLead).toHaveBeenLastCalledWith(submittedLead({
       name: 'Jane Doe',
       email: 'jane@example.com',
       budget: '€5k-€10k',
       description: 'Need help.',
-    });
+    }));
 
     const status = receipt();
     const labelId = status.getAttribute('aria-labelledby');
@@ -1144,6 +1173,7 @@ describe("Contact form submission failures (#231)", () => {
     ["global rate limit", errorWithMessage(DIAGNOSTIC_MESSAGE, GLOBAL_RATE_LIMIT_ERROR), GLOBAL_RATE_LIMIT_ERROR, true],
     ["email rate limit", { data: EMAIL_RATE_LIMIT_ERROR }, EMAIL_RATE_LIMIT_ERROR, true],
     ["email rate limit data.message", { data: { message: EMAIL_RATE_LIMIT_ERROR } }, EMAIL_RATE_LIMIT_ERROR, true],
+    ["client rate limit", { data: CLIENT_RATE_LIMIT_ERROR }, CLIENT_RATE_LIMIT_ERROR, true],
   ])("keeps allowlisted %s actionable", async (_label, rejection, expected, captured) => {
     mockSubmitLead.mockRejectedValue(rejection);
     const { container } = render(<Contact />);
@@ -1185,12 +1215,12 @@ describe("Contact form submission failures (#231)", () => {
     await waitFor(() => expect(document.activeElement).toBe(receipt));
     expect(toast).toHaveBeenCalledTimes(1);
     expect(mockSubmitLead).toHaveBeenCalledTimes(2);
-    expect(mockSubmitLead.mock.calls[1][0]).toEqual({
+    expect(mockSubmitLead.mock.calls[1][0]).toEqual(submittedLead({
       name: "Jane Doe",
       email: "jane@example.com",
       budget: "€5k-€10k",
       description: "Need help.",
-    });
+    }));
   });
 
   it("blocks duplicate submits while an unknown failure is pending", async () => {
