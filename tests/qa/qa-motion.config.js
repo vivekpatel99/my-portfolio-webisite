@@ -35,6 +35,8 @@ export default defineConfig({
   testMatch: 'qa-motion.spec.js',
   timeout: 60_000,
   expect: { timeout: 10_000 },
+  // Let Playwright shard individual tests from the single motion spec.
+  fullyParallel: true,
   // Real animation sampling needs an uncontended browser on each runner.
   workers: 1,
   use: {

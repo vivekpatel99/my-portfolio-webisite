@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFile } from 'node:fs/promises';
 import { parse } from 'yaml';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { selectedSuites, suites } from './run-regression-qa.js';
 
 const workflow = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
@@ -135,6 +135,14 @@ describe('parallel CI and sanitized QA artifacts', () => {
       expect(workflow.jobs[job].env.QA_LOCAL_ONLY).toBe('1');
       expect(workflow.jobs[job].env.QA_ARTIFACT_SAFE_MODE).toBe('1');
     }
+  });
+
+  it('shards individual motion tests while keeping one worker per runner', async ({ onTestFinished }) => {
+    // Avoid creating a temporary output directory when loading the config.
+    vi.stubEnv('QA_MOTION_OUTPUT_DIR', 'unused');
+    onTestFinished(() => vi.unstubAllEnvs());
+    const { default: motion } = await import('../tests/qa/qa-motion.config.js');
+    expect(motion).toMatchObject({ fullyParallel: true, workers: 1 });
   });
 
   it('runs every motion browser and viewport project on isolated runners with complete shard coverage', () => {
