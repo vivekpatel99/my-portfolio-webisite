@@ -362,6 +362,17 @@ async function unloadIsPrevented(page) {
   });
 }
 
+async function expectOnlyClientTokenAdded(page, initialStorage, transport) {
+  const token = transport.state.mutations[0].args[0].clientToken;
+  expect(token).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  const current = await readBrowserStorage(page);
+  expect(Object.fromEntries(current.local)).toEqual({
+    ...Object.fromEntries(initialStorage.local),
+    'contactClient:v1': token,
+  });
+  expect(current.session).toEqual(initialStorage.session);
+}
+
 async function readBrowserStorage(page) {
   return page.evaluate(() => ({
     local: Object.entries(localStorage),
@@ -729,7 +740,7 @@ for (const outcome of ['success', 'failure']) {
     await returnToContactByBack(page);
     if (outcome === 'success') await expectEmptyContactForm(page);
     else await expectPreservedValues(page);
-    expect(await readBrowserStorage(page)).toEqual(initialStorage);
+    await expectOnlyClientTokenAdded(page, initialStorage, transport);
     expect(transport.state.mutations).toHaveLength(1);
   });
 }
@@ -768,7 +779,7 @@ for (const outcome of ['success', 'failure']) {
     await expect(page.getByLabel('Full Name *')).toHaveValue('Synthetic new draft');
     await expect(receipt).toHaveCount(0);
     expect(transport.state.mutations).toHaveLength(1);
-    expect(await readBrowserStorage(page)).toEqual(initialStorage);
+    await expectOnlyClientTokenAdded(page, initialStorage, transport);
   });
 }
 

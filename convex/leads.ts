@@ -250,6 +250,23 @@ async function readClientIp(ctx: MutationCtx): Promise<string | null> {
   }
 }
 
+export const purgeExpiredContactRateLimits = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const cutoff = Date.now() - CLIENT_RATE_LIMIT_WINDOW_MS;
+    // One batch covers more than two windows at the shared submission cap.
+    const expired = await ctx.db
+      .query("contactRateLimits")
+      .withIndex("by_createdAt", (q) => q.lte("createdAt", cutoff))
+      .take(100);
+    for (const row of expired) {
+      await ctx.db.delete("contactRateLimits", row._id);
+    }
+    return null;
+  },
+});
+
 export const submitLead = mutation({
   // Validate the entire public payload in validateLeadInput so malformed shapes
   // receive the same generic error without Convex reflecting submitted values.

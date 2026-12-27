@@ -432,6 +432,32 @@ describe("Contact form", () => {
     });
   });
 
+  it("creates a token only on submission and reuses it if storage is blocked", async () => {
+    localStorage.removeItem("contactClient:v1");
+    const read = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("Storage blocked");
+    });
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("Storage blocked");
+    });
+    try {
+      mockSubmitLead.mockRejectedValueOnce(new Error("Failed"));
+      const { container } = render(<Contact />);
+      expect(write).not.toHaveBeenCalled();
+      fillValidLead(container);
+      fireEvent.submit(container.querySelector("form"));
+      await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+      const token = mockSubmitLead.mock.calls[0][0].clientToken;
+      expect(token).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      fireEvent.submit(container.querySelector("form"));
+      await waitFor(() => expect(mockSubmitLead).toHaveBeenCalledTimes(2));
+      expect(mockSubmitLead.mock.calls[1][0].clientToken).toBe(token);
+    } finally {
+      read.mockRestore();
+      write.mockRestore();
+    }
+  });
+
   it("keeps the honeypot out of the accessibility tree and submits it when filled", async () => {
     const { container } = render(<Contact />);
     const trap = container.querySelector('input[name="hp_field"]');

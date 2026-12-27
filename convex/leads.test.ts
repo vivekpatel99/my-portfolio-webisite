@@ -503,6 +503,27 @@ describe("submitLead", () => {
     expect(leads.some((lead) => lead.email === "flood-b@example.com")).toBe(true);
   });
 
+  it("removes expired rate-limit keys without deleting active keys or submitted leads", async () => {
+    vi.useFakeTimers();
+    const t = convexTest(schema, modules);
+    const cutoff = Date.now() - 10 * 60 * 1000;
+    await t.run(async (ctx) => {
+      for (const createdAt of [cutoff - 1, cutoff, cutoff + 1]) {
+        await ctx.db.insert("contactRateLimits", { clientKey: "fixture", createdAt });
+      }
+    });
+    await t.mutation(api.leads.submitLead, {
+      name: "Jane",
+      email: "jane@example.com",
+      description: "Valid description.",
+      clientToken: CLIENT_A,
+    });
+    await t.mutation(internal.leads.purgeExpiredContactRateLimits, {});
+    const limits = await t.run((ctx) => ctx.db.query("contactRateLimits").collect());
+    expect(limits.map((row) => row.createdAt)).toEqual([cutoff + 1, Date.now()]);
+    expect(await t.run((ctx) => ctx.db.query("leads").collect())).toHaveLength(1);
+  });
+
   it("rejects a submission that has no client IP and no valid client token", async () => {
     const t = convexTest(schema, modules);
     await expect(

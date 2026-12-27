@@ -38,12 +38,22 @@ function contactClientToken() {
   try {
     const existing = localStorage.getItem(CONTACT_CLIENT_TOKEN_KEY);
     if (existing && CLIENT_TOKEN_PATTERN.test(existing)) return existing;
-    const created = crypto.randomUUID();
-    localStorage.setItem(CONTACT_CLIENT_TOKEN_KEY, created);
-    return created;
   } catch {
-    return crypto.randomUUID();
+    // Browser storage may be blocked. Keep the token in memory for retries.
   }
+
+  // randomUUID is unavailable on some browsers and non-secure previews.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const token = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  try {
+    localStorage.setItem(CONTACT_CLIENT_TOKEN_KEY, token);
+  } catch {
+    // Private browsing or a full quota can prevent writes.
+  }
+  return token;
 }
 const SUBMIT_FAILURE_FALLBACK =
   "We couldn't send your request. Please try again, or use the email address on this page.";
@@ -60,9 +70,7 @@ const Contact = () => {
   const submitLead = useMutation(api.leads.submitLead);
   const pageMotion = usePageMotion();
 
-  useEffect(() => {
-    contactClientToken();
-  }, []);
+  const clientTokenRef = useRef(null);
 
   useEffect(() => {
     if (!claimOutcomePresentation(outcome)) return;
@@ -128,9 +136,10 @@ const Contact = () => {
     submittingRef.current = true;
 
     try {
+      clientTokenRef.current ??= contactClientToken();
       await submitLead({
         ...validation.value,
-        clientToken: contactClientToken(),
+        clientToken: clientTokenRef.current,
         hp_field: honeypot,
       });
     } catch (error) {

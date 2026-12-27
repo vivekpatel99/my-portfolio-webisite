@@ -166,7 +166,7 @@ There is no Convex auth configuration today. This is intentionally an anonymous 
 
 Security caveats:
 
-- One client cannot consume the shared 30-submission ceiling. Convex mutations read the client IP with `ctx.meta.getRequestMetadata()` when the deployment provides it. The contact form also sends a UUID stored in `localStorage` (`contactClient:v1`) for clients the deployment cannot identify. The rate-limit key is a hash in `contactRateLimits`, not on the lead.
+- A single client key can account for at most five of the 30 shared submissions. The browser fallback is a best-effort limit because clients can clear storage or supply a new token. Convex mutations read the client IP with `ctx.meta.getRequestMetadata()` when the deployment provides it. The contact form also sends a UUID stored in `localStorage` (`contactClient:v1`) for clients the deployment cannot identify. The form creates the token on first valid submission and keeps it in memory for retries if browser storage is blocked. A cleanup job runs every ten minutes to remove expired hashes from `contactRateLimits`. The lead and notification never include this key.
 - A shared network address shares that client's budget. Five submissions in ten minutes is the per-client cap.
 - Parallel duplicate submissions are allowed by existing tests.
 - XSS-like text is stored as plain text; keep React escaping intact if rendering leads anywhere in the future.

@@ -34,5 +34,7 @@ export default defineSchema({
   contactRateLimits: defineTable({
     clientKey: v.string(),
     createdAt: v.number(),
-  }).index("by_clientKey_and_createdAt", ["clientKey", "createdAt"]),
+  })
+    .index("by_clientKey_and_createdAt", ["clientKey", "createdAt"])
+    .index("by_createdAt", ["createdAt"]),
 });
