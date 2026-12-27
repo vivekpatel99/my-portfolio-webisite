@@ -77,12 +77,15 @@ export default function CaseStudyGallery({ images, overviewSrc, interactive = ty
     const previousInert = background.map((element) => element.inert);
     background.forEach((element) => { element.inert = true; });
     dialog.current?.querySelector('button')?.focus();
+    // Copy the nodes now. The opener ref may later point at a replacement <video>.
+    const openerNode = opener.current;
+    const inlineStripNode = inlineStrip.current;
     return () => {
       background.forEach((element, i) => { element.inert = previousInert[i]; });
       document.body.style.overflow = previousOverflow;
       // The opener button is replaced by a <video> when the dialog switches to a video, so fall back to the inline strip.
-      const restore = opener.current?.isConnected ? opener.current
-        : inlineStrip.current?.querySelector('[aria-pressed="true"]') || inlineStrip.current?.querySelector('button');
+      const restore = openerNode?.isConnected ? openerNode
+        : inlineStripNode?.querySelector('[aria-pressed="true"]') || inlineStripNode?.querySelector('button');
       restore?.focus();
     };
   }, [expanded]);

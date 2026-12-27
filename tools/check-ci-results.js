@@ -1,6 +1,6 @@
 const requiredJobs = [
-  'unit-tests', 'secret-scan', 'production-build', 'passive-qa',
-  'contact-qa', 'motion-qa', 'telemetry-qa', 'apache-service-qa',
+  'lint', 'unit-tests', 'secret-scan', 'production-build', 'passive-qa',
+  'contact-qa', 'motion-qa', 'telemetry-qa', 'apache-service-qa', 'regression-qa',
 ];
 
 try {

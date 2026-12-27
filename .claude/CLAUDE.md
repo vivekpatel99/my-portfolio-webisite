@@ -33,8 +33,8 @@ When completing work:
 ## Key Constraints
 
 1. **DO NOT modify Horizons-related code** (see root CLAUDE.md for details)
-2. Use `npm` or `bun` for package management (bun preferred locally for speed)
-3. Keep the section-based single-page architecture
+2. Use `npm` (CI uses npm; `npm run verify` is the definition of done)
+3. Routes live in `src/App.jsx`. Home is section-based; the site is not a single page.
 4. Maintain accessibility (a11y) standards
 5. Follow existing Tailwind CSS patterns
 

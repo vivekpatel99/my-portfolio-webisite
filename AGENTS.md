@@ -12,6 +12,8 @@ Convex agent skills for common tasks can be installed by running
 
 <!-- convex-ai-end -->
 
+Definition of done: `npm run verify` (lint, unit tests, production build, regression QA).
+
 ## UI design decisions
 
 - Read `DESIGN.md` before proposing, reviewing, or changing UI. Use its rule IDs

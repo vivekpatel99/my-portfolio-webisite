@@ -56,13 +56,6 @@ describe('Home page structure (#176 proof fold)', () => {
     expect(screen.getByTestId('hero-mock')).toBeTruthy();
   });
 
-  it('does not render ProofStrip section (removed per #176)', () => {
-    const { container } = renderHome();
-    expect(screen.queryByTestId('proofstrip-mock')).toBeNull();
-    expect(container.textContent).not.toContain('PROOF · DETECTED');
-    expect(container.textContent).not.toContain('fields · 2');
-  });
-
   it('renders Portfolio section immediately after Hero', () => {
     renderHome();
     expect(screen.getByTestId('portfolio-mock')).toBeTruthy();

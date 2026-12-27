@@ -73,6 +73,9 @@ for (const route of routes) {
       };
     });
     await page.goto(route);
+    // Wait out the lazy-route fallback h1 so the reading measure sees one page heading.
+    await expect(page.getByRole('heading', { name: 'Loading page', exact: true })).toHaveCount(0);
+    await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('h1')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     if (route === '/') {
@@ -127,6 +130,8 @@ for (const route of routes) {
       await expect.poll(() => estimate.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('solid');
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/\/contact\/$/);
+      await expect(page.getByRole('heading', { name: 'Loading page', exact: true })).toHaveCount(0);
+      await expect(page.locator('h1')).toHaveCount(1);
       await expect(page.locator('h1')).toBeVisible();
     }
     if (route === articleRoute && [390, 1440].includes(width)) {

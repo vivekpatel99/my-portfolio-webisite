@@ -12,12 +12,12 @@ alwaysApply: true
 - **Styling:** Tailwind CSS with CSS variables
 - **Animations:** Framer Motion
 - **UI Components:** Radix UI primitives
-- **Package Manager:** npm or bun (bun preferred locally)
+- **Package Manager:** npm (local and CI)
 
 ## Environment and Configuration
 
 - **CRITICAL**: NEVER modify .env files - use environment variables
-- Use `npm` or `bun` for package management (bun is faster for local dev)
+- Use `npm` for package management (the same commands CI runs)
 - Pin dependency versions in package.json for reproducibility
 
 ## Horizons Platform Constraints
@@ -37,7 +37,7 @@ alwaysApply: true
 
 ## Architecture
 
-- Follow section-based single-page architecture
+- Routes are in `src/App.jsx`. Home is a stack of sections; other pages are their own routes.
 - Components go in `src/components/`
 - UI primitives go in `src/components/ui/`
 - Use `@/` path alias (maps to `src/`)
@@ -48,4 +48,3 @@ alwaysApply: true
 - Never commit secrets or API keys
 - Use environment variables for sensitive data
 - Implement proper input validation
-- Use `noopener,noreferrer` on external links

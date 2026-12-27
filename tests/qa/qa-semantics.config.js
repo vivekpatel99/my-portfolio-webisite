@@ -2,7 +2,11 @@ import { defineConfig, devices } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { assertLoopbackPreviewUrl } from './qa-local-only.js';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+process.env.QA_AXE_PATH ||= path.join(repoRoot, 'node_modules/axe-core/axe.min.js');
 
 const baseURL = process.env.QA_SEMANTICS_BASE_URL || 'http://127.0.0.1:3259';
 assertLoopbackPreviewUrl(baseURL);

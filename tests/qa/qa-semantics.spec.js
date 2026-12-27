@@ -38,18 +38,19 @@ for (const route of ['/', '/case-studies/', '/contact/']) {
       const style = getComputedStyle(element);
       return { outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth };
     });
-    const chips = route === '/' ? await Promise.all(chipTexts.map(async (text) => {
-      const element = page.getByText(text, { exact: true });
-      return { text, hidden: await element.getAttribute('aria-hidden') };
-    })) : [];
     const accessibility = await page.locator('body').ariaSnapshot();
+    // Decorative chips are hidden by an ancestor (Hero portrait frame). The accessibility
+    // tree is the check; aria-hidden on the text node itself is not required.
+    const chips = route === '/' ? chipTexts.map((text) => ({
+      text,
+      inAccessibilityTree: accessibility.includes(text),
+    })) : [];
     if (phase === 'after') {
       expect(closed.violations).toEqual([]);
       expect(closed.incomplete).toEqual([]);
       expect(logoName).toMatch(/home/i);
-      for (const { text, hidden } of chips) {
-        expect(hidden).toBe('true');
-        expect(accessibility).not.toContain(text);
+      for (const { text, inAccessibilityTree } of chips) {
+        expect(inAccessibilityTree, text).toBe(false);
       }
     }
     await page.getByRole('button', { name: 'Manage Consent', exact: true }).focus();
