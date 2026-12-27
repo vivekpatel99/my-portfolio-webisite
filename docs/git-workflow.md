@@ -93,8 +93,9 @@ dropped while pending.
 Lint, unit tests, secret scanning, the production build, contact lifecycle QA,
 reduced-motion QA, and fake telemetry QA run independently. Secret scanning
 checks only commits added by the pull request or push. Older history is outside
-that range. Contact lifecycle QA is split into three
-test-level shards. `npm run lint` is ESLint (flat config). `npm run verify` runs
+that range. Contact lifecycle QA runs in five test-level shards by browser
+family (two Chromium and three WebKit).
+`npm run lint` is ESLint (flat config). `npm run verify` runs
 lint, unit tests, the production build, and `npm run qa:regressions` in that
 order; CI runs the same scripts as separate jobs.
 
@@ -131,7 +132,8 @@ The required `test-and-build` check aggregates every CI job. It runs even when
 dependencies fail and rejects failures, cancellations, skipped jobs, and missing
 results. Do not replace this gate with a check that merely starts the tests.
 
-CI limits unit-test file workers and passive/contact browser workers to two.
+CI limits unit-test file workers and passive browser workers to two. Contact QA
+uses four workers per shard to match the four CPUs on public `ubuntu-latest` runners.
 Nested publication fixture test runners also cap file workers at two; the outer
 Vitest worker limit does not constrain a child runner.
 Passive and contact shards balance individual tests, and contact cases use

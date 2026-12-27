@@ -14,6 +14,8 @@
     "qa:telemetry-boundary": "node tools/run-telemetry-boundary-qa.js",
     "qa:replay-consent": "node tools/run-replay-consent-qa.js",
     "qa:contact-lifecycle": "playwright test -c tests/qa/qa-contact-lifecycle.config.js",
+    "qa:contact-lifecycle:chromium": "playwright test -c tests/qa/qa-contact-lifecycle.config.js --project=chromium-1280-no-preference --project=chromium-1280-reduce --project=chromium-390-no-preference --project=chromium-390-reduce",
+    "qa:contact-lifecycle:webkit": "playwright test -c tests/qa/qa-contact-lifecycle.config.js --project=webkit-1280-no-preference --project=webkit-1280-reduce --project=webkit-390-no-preference --project=webkit-390-reduce",
     "qa:motion": "playwright test -c tests/qa/qa-motion.config.js",
     "qa:playwright:live-contact": "QA_LIVE_CONTACT_SUBMIT=1 playwright test -c tests/qa/qa.config.js --project=prod-live-contact-submit",
     "qa:artifacts:verify": "node tools/verify-sanitized-qa-artifacts.js",

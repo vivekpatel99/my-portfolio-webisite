@@ -247,11 +247,15 @@ jobs:
   contact-qa:
     strategy:
       fail-fast: false
+      # Count-based sharding puts the slowest WebKit projects on the last leg.
+      # Shard each browser family separately so WebKit runs across 3 runners.
       matrix:
-        shard:
-          - 1
-          - 2
-          - 3
+        include:
+          - { browser: chromium, shard: 1, shards: 2 }
+          - { browser: chromium, shard: 2, shards: 2 }
+          - { browser: webkit, shard: 1, shards: 3 }
+          - { browser: webkit, shard: 2, shards: 3 }
+          - { browser: webkit, shard: 3, shards: 3 }
     runs-on: ubuntu-latest
     container: mcr.microsoft.com/playwright:v1.60.0-noble
     timeout-minutes: 15
@@ -273,7 +277,7 @@ jobs:
         env:
           QA_LOCAL_ONLY: "1"
           QA_ARTIFACT_SAFE_MODE: "1"
-        run: npm run qa:contact-lifecycle -- --shard=${{ matrix.shard }}/3
+        run: npm run qa:contact-lifecycle:${{ matrix.browser }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }}
   motion-qa:
     strategy:
       fail-fast: false
