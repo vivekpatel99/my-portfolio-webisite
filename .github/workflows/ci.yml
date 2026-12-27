@@ -21,6 +21,24 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   VITE_CONVEX_URL: ${{ vars.VITE_CONVEX_URL || vars.PRODUCTION_CONVEX_URL || vars.CONVEX_URL || secrets.VITE_CONVEX_URL || secrets.PRODUCTION_CONVEX_URL || secrets.CONVEX_URL }}
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code_changed: ${{ steps.filter.outputs.code_changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Classify changed paths
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_REF: ${{ github.base_ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node tools/ci-changes.js
   secret-scan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -52,6 +70,8 @@ jobs:
           # Range scan only. Older history, including a rotated key, is not a current failure.
           "$RUNNER_TEMP/gitleaks" detect --source "$GITHUB_WORKSPACE" --redact --exit-code 1 --log-opts="$range"
   lint:
+    needs: changes
+    if: ${{ needs.changes.outputs.code_changed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -66,6 +86,8 @@ jobs:
       - name: Run ESLint
         run: npm run lint
   unit-tests:
+    needs: changes
+    if: ${{ needs.changes.outputs.code_changed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -83,6 +105,8 @@ jobs:
           sudo apt-get install --yes --no-install-recommends ffmpeg
       - run: npm test -- --maxWorkers=4
   production-build:
+    needs: changes
+    if: ${{ needs.changes.outputs.code_changed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -248,6 +272,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   contact-qa:
+    needs: changes
+    if: ${{ needs.changes.outputs.code_changed == 'true' }}
     strategy:
       fail-fast: false
       # Count-based sharding puts the slowest WebKit projects on the last leg.
@@ -282,6 +308,8 @@ jobs:
           QA_ARTIFACT_SAFE_MODE: "1"
         run: npm run qa:contact-lifecycle:${{ matrix.browser }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }}
   motion-qa:
+    needs: changes
+    if: ${{ needs.changes.outputs.code_changed == 'true' }}
     strategy:
       fail-fast: false
       # Keep workers=1 per runner for uncontended animation sampling, and shard
@@ -327,6 +355,8 @@ jobs:
             npm run qa:motion -- "${motion_projects[@]}"
           fi
   telemetry-qa:
+    needs: changes
+    if: ${{ needs.changes.outputs.code_changed == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -406,6 +436,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs:
+      - changes
       - lint
       - unit-tests
       - secret-scan
@@ -427,4 +458,5 @@ jobs:
       - name: Require every CI job to succeed
         env:
           CI_JOB_RESULTS: ${{ toJSON(needs) }}
+          CI_SKIPPED_BY_CHANGES: ${{ needs.changes.outputs.code_changed == 'false' }}
         run: node tools/check-ci-results.js

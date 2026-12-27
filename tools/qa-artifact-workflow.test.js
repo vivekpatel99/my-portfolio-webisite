@@ -9,7 +9,7 @@ const stepsFor = (job) => workflow.jobs[job].steps;
 const namedStep = (job, name) => stepsFor(job).find((step) => step.name === name);
 
 describe('parallel CI and sanitized QA artifacts', () => {
-  it('runs full CI on PRs and integration/release pushes without duplicate feature push runs', () => {
+  it('triggers CI on PRs and integration/release pushes without duplicate feature push runs', () => {
     expect(workflow.on.push.branches).toEqual(['main', 'develop']);
     expect(workflow.on.pull_request.branches).toEqual(['main', 'develop']);
     // PR runs are superseded by newer pushes; integration/release commits each keep a full result.
@@ -21,14 +21,21 @@ describe('parallel CI and sanitized QA artifacts', () => {
   it('requires every independent suite even when a dependency fails or is skipped', () => {
     const gate = workflow.jobs['test-and-build'];
     expect([...gate.needs].sort()).toEqual([
-      'apache-service-qa', 'contact-qa', 'lint', 'motion-qa', 'passive-qa', 'production-build', 'regression-qa', 'secret-scan', 'telemetry-qa', 'unit-tests',
+      'apache-service-qa', 'changes', 'contact-qa', 'lint', 'motion-qa', 'passive-qa',
+      'production-build', 'regression-qa', 'secret-scan', 'telemetry-qa', 'unit-tests',
     ]);
     expect(gate.if).toBe('${{ always() }}');
     const check = namedStep('test-and-build', 'Require every CI job to succeed');
     expect(check.env.CI_JOB_RESULTS).toBe('${{ toJSON(needs) }}');
+    expect(check.env.CI_SKIPPED_BY_CHANGES).toBe("${{ needs.changes.outputs.code_changed == 'false' }}");
     expect(check.run).toBe('node tools/check-ci-results.js');
-    for (const job of ['unit-tests', 'contact-qa', 'motion-qa', 'telemetry-qa']) {
+    for (const job of ['lint', 'unit-tests', 'production-build', 'contact-qa', 'motion-qa', 'telemetry-qa']) {
+      expect(workflow.jobs[job].needs).toBe('changes');
+      expect(workflow.jobs[job].if).toBe("${{ needs.changes.outputs.code_changed == 'true' }}");
+    }
+    for (const job of ['changes', 'secret-scan']) {
       expect(workflow.jobs[job].needs).toBeUndefined();
+      expect(workflow.jobs[job].if).toBeUndefined();
     }
   });
 
@@ -192,6 +199,5 @@ describe('parallel CI and sanitized QA artifacts', () => {
     expect(namedStep('regression-qa', 'Run regression QA').run)
       .toBe('node tools/run-regression-qa.js --suites "${{ matrix.suites }}"');
     expect(namedStep('lint', 'Run ESLint').run).toBe('npm run lint');
-    expect(workflow.jobs.lint.needs).toBeUndefined();
   });
 });
