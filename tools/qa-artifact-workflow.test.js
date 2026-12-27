@@ -137,13 +137,20 @@ describe('parallel CI and sanitized QA artifacts', () => {
     }
   });
 
-  it('runs every motion browser and viewport project on its own runner', () => {
+  it('runs every motion browser and viewport project on isolated runners with complete shard coverage', () => {
     const motion = workflow.jobs['motion-qa'];
     expect(motion.strategy['fail-fast']).toBe(false);
-    expect(motion.strategy.matrix.browser).toEqual(['chromium', 'webkit']);
-    expect(motion.strategy.matrix.viewport).toEqual(['desktop', 'mobile']);
+    const legs = motion.strategy.matrix.include;
+    for (const browser of ['chromium', 'webkit']) {
+      for (const viewport of ['desktop', 'mobile']) {
+        const group = legs.filter((leg) => leg.browser === browser && leg.viewport === viewport);
+        expect(group.length).toBeGreaterThan(0);
+        expect(group.map((leg) => leg.shard)).toEqual(Array.from({ length: group[0].shards }, (_, i) => i + 1));
+        expect(new Set(group.map((leg) => leg.shards)).size).toBe(1);
+      }
+    }
     const run = namedStep('motion-qa', 'Run reduced-motion regression QA').run;
-    expect(run).toContain('--project=motion-${{ matrix.browser }}-${{ matrix.viewport }}');
+    expect(run).toContain('--project=motion-${{ matrix.browser }}-${{ matrix.viewport }} --shard=${{ matrix.shard }}/${{ matrix.shards }}');
     expect(run).toContain('xvfb-run --auto-servernum npm run qa:motion -- --headed');
   });
 

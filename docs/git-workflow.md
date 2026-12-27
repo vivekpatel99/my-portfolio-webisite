@@ -140,8 +140,9 @@ isolated contexts. Browser jobs use the browsers bundled in the pinned
 Playwright container instead of installing them. Builds and telemetry QA share
 `tools/validate-convex-url.sh` for the baked Convex URL check; Replay consent QA
 runs Chromium and WebKit in parallel across two runners with four CI workers per runner.
-Motion QA runs each browser and viewport project on its own runner with one worker
-so real animation measurements do not compete within a runner.
+Motion QA runs each browser and viewport project on isolated runners with one worker
+so real animation measurements do not compete within a runner; WebKit legs are split
+into two shards each to cut wall-clock runtime.
 WebKit motion checks use a browser window under Xvfb so native fades are rendered
 while wall-clock samples run; other browser suites retain their existing mode.
 Timer assertions advance the browser clock through the full
