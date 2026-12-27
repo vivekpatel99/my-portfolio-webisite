@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import http from 'node:http';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertLoopbackPreviewUrl } from '../tests/qa/qa-local-only.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const previewUrl = process.env.QA_PREVIEW_URL || 'http://127.0.0.1:3000';
@@ -21,15 +22,19 @@ export const suites = [
   { name: 'typography', script: 'qa:typography', urlEnv: 'QA_TYPOGRAPHY_BASE_URL' },
 ];
 
-function probe(url) {
-  return new Promise((resolve) => {
-    const request = http.get(url, (response) => {
-      response.resume();
-      resolve(response.statusCode > 0 && response.statusCode < 500);
+// Reuse a running preview only if it serves this checkout's production build.
+export async function probePreview(url, indexHtml) {
+  assertLoopbackPreviewUrl(url);
+  const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(3000) })
+    .catch((error) => {
+      if (error.cause?.code === 'ECONNREFUSED') return null;
+      throw error;
     });
-    request.setTimeout(1000, () => { request.destroy(); resolve(false); });
-    request.on('error', () => resolve(false));
-  });
+  if (!response) return false;
+  if (response.status !== 200 || await response.text() !== indexHtml) {
+    throw new Error(`Preview at ${url} does not match dist/index.html. Stop the other server or set QA_PREVIEW_URL to a free loopback port.`);
+  }
+  return true;
 }
 
 function run(args, env) {
@@ -39,6 +44,7 @@ function run(args, env) {
       stdio: 'inherit',
       env: { ...process.env, CI: process.env.CI || 'true', QA_LOCAL_ONLY: '1', ...env },
     });
+    child.once('error', reject);
     child.on('exit', (code) => {
       if (code === 0) resolve();
       else reject(new Error(`npm ${args.join(' ')} exited ${code}`));
@@ -47,18 +53,15 @@ function run(args, env) {
 }
 
 async function ensurePreview() {
-  if (await probe(previewUrl)) return null;
-  const port = new URL(previewUrl).port || '80';
-  const child = spawn(process.execPath, [
-    path.join(repoRoot, 'node_modules/vite/bin/vite.js'),
-    'preview', '--host', '127.0.0.1', '--port', port, '--strictPort',
-  ], { cwd: repoRoot, stdio: 'inherit' });
-  for (let attempt = 0; attempt < 30; attempt += 1) {
-    if (await probe(previewUrl)) return child;
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-  child.kill();
-  throw new Error(`Preview did not answer at ${previewUrl}`);
+  const indexHtml = await readFile(path.join(repoRoot, 'dist/index.html'), 'utf8');
+  if (await probePreview(previewUrl, indexHtml)) return null;
+  const { hostname, port, protocol } = new URL(previewUrl);
+  if (protocol !== 'http:') throw new Error('Automatic Vite preview requires a loopback HTTP URL.');
+  const { preview } = await import('vite');
+  return preview({
+    root: repoRoot,
+    preview: { host: hostname === '[::1]' ? '::1' : hostname, port: Number(port || 80), strictPort: true },
+  });
 }
 
 function selectedSuites(argv) {
@@ -83,14 +86,16 @@ export async function runRegressionQa(argv = process.argv.slice(2)) {
       const env = {
         QA_LOCAL_ONLY: '1',
         QA_PREVIEW_URL: previewUrl,
+        QA_PROD_URL: previewUrl,
+        QA_LIVE_CONTACT_SUBMIT: '0',
+        QA_ARTIFACT_SAFE_MODE: '1',
         [suite.urlEnv]: previewUrl,
       };
-      if (suite.name === 'route-metadata') env.QA_LOCAL_ONLY = '1';
       console.log(`\n== regression ${suite.name} ==`);
       await run(['run', suite.script], env);
     }
   } finally {
-    if (preview) preview.kill();
+    await preview?.close();
   }
 }
 
