@@ -115,11 +115,11 @@ After building, run `npm run qa:regressions` for all suites or use
 to run a subset. Only the consent suite receives the Playwright shard argument.
 Repeated `--suite name` flags still work.
 
-Apache service-route QA and six passive browser QA shards
-(four Chromium, two WebKit) consume the same validated production build, whose archive preserves hidden
-deployment files such as `.htaccess`. Each shard publishes its
-own reconstructed, sanitized JSON
-artifact for seven days; raw browser captures are disabled.
+Apache service-route QA and eight passive browser QA shards
+(four Chromium, four WebKit) consume the same validated production build.
+Its archive preserves hidden deployment files such as `.htaccess`. Only Chromium
+shard 1 runs `npm run qa:seo`. Each shard publishes its own reconstructed,
+sanitized JSON artifact for seven days. Raw browser captures are disabled.
 
 Apache service-route QA serves that archive over local HTTPS using the unchanged
 deployment `.htaccess`. It checks service redirects, static content and metadata,
@@ -132,8 +132,8 @@ The required `test-and-build` check aggregates every CI job. It runs even when
 dependencies fail and rejects failures, cancellations, skipped jobs, and missing
 results. Do not replace this gate with a check that merely starts the tests.
 
-CI limits unit-test file workers and passive browser workers to two. Contact QA
-uses four workers per shard to match the four CPUs on public `ubuntu-latest` runners.
+CI limits unit-test file workers to two. Contact QA and each passive browser
+shard use four workers to match the four CPUs on public `ubuntu-latest` runners.
 Nested publication fixture test runners also cap file workers at two; the outer
 Vitest worker limit does not constrain a child runner.
 Passive and contact shards balance individual tests, and contact cases use
