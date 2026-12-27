@@ -9,6 +9,7 @@ import { validatePreparedCaseStudies } from './markdown-case-study.js';
 import { featuredCaseStudySlugs } from './case-study-featured.js';
 import { otherWorkCaseStudySlugs } from './case-study-other-work.js';
 import { compactCardCaption } from './case-study-card-copy.js';
+import { germanCardCopy } from '../src/data/caseStudies.de.js';
 import { selectFeaturedCaseStudies } from '../src/lib/featuredCaseStudies.js';
 import {
   selectCoreCollectionCaseStudies,
@@ -203,7 +204,9 @@ export function compileCaseStudyPublication({ manifest = caseStudyPublicationMan
   }
   return publicRecords.map((story) => {
     const cardCaption = compactCardCaption(story);
-    return cardCaption === undefined ? story : { ...story, cardCaption };
+    // Bind translations to the same reviewed story and cover as the compact
+    // caption. Withdrawn or revised copy must not ship in the browser bundle.
+    return cardCaption === undefined ? story : { ...story, cardCaption, germanCard: germanCardCopy(story) };
   });
 }
 
