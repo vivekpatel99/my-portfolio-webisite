@@ -30,4 +30,11 @@ export default defineSchema({
       "emailNotificationStatus",
       "emailNotificationUpdatedAt",
     ]),
+  // Hashed per-client keys only. Not part of the lead record or the notification email.
+  contactRateLimits: defineTable({
+    clientKey: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_clientKey_and_createdAt", ["clientKey", "createdAt"])
+    .index("by_createdAt", ["createdAt"]),
 });

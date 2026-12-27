@@ -90,8 +90,10 @@ older runs for the same pull request. Pushes to `develop` and `main` use one
 concurrency group per commit, so no integration or release run is cancelled or
 dropped while pending.
 
-Lint, unit tests, the production build, contact lifecycle QA, reduced-motion QA, and
-fake telemetry QA run independently; contact lifecycle QA is split into three
+Lint, unit tests, secret scanning, the production build, contact lifecycle QA,
+reduced-motion QA, and fake telemetry QA run independently. Secret scanning
+checks only commits added by the pull request or push. Older history is outside
+that range. Contact lifecycle QA is split into three
 test-level shards. `npm run lint` is ESLint (flat config). `npm run verify` runs
 lint, unit tests, the production build, and `npm run qa:regressions` in that
 order; CI runs the same scripts as separate jobs. Regression QA is one matrix

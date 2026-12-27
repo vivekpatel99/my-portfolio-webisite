@@ -13,7 +13,12 @@ import { useContactDraft } from '@/lib/useContactDraft';
 import { captureException } from '@/lib/sentryTelemetry';
 import BudgetSelect from '@/components/BudgetSelect';
 import { SENSITIVE_TELEMETRY_REGION_PROPS } from '@/lib/sensitiveTelemetry';
-import { CONTACT_LEAD_VALIDATION_ERROR, validateContactFields } from '../../convex/lib/leadValidation';
+import {
+  CLIENT_RATE_LIMIT_ERROR,
+  CLIENT_TOKEN_PATTERN,
+  CONTACT_LEAD_VALIDATION_ERROR,
+  validateContactFields,
+} from '../../convex/lib/leadValidation';
 
 const descriptionPrompts = [
   'What data, documents, images, or workflow should be automated?',
@@ -23,15 +28,40 @@ const descriptionPrompts = [
 
 const ACTIONABLE_SUBMIT_ERRORS = new Set([
   CONTACT_LEAD_VALIDATION_ERROR,
+  CLIENT_RATE_LIMIT_ERROR,
   'The site is receiving too many requests. Please wait a few minutes and try again.',
   'This email already sent several messages recently. Please wait before submitting again.',
 ]);
+const CONTACT_CLIENT_TOKEN_KEY = 'contactClient:v1';
+
+function contactClientToken() {
+  try {
+    const existing = localStorage.getItem(CONTACT_CLIENT_TOKEN_KEY);
+    if (existing && CLIENT_TOKEN_PATTERN.test(existing)) return existing;
+  } catch {
+    // Browser storage may be blocked. Keep the token in memory for retries.
+  }
+
+  // randomUUID is unavailable on some browsers and non-secure previews.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const token = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  try {
+    localStorage.setItem(CONTACT_CLIENT_TOKEN_KEY, token);
+  } catch {
+    // Private browsing or a full quota can prevent writes.
+  }
+  return token;
+}
 const SUBMIT_FAILURE_FALLBACK =
   "We couldn't send your request. Please try again, or use the email address on this page.";
 
 const Contact = () => {
   const { formState, setFormState, isSubmitting, outcome, hasUnpresentedOutcome, claimOutcomePresentation, setFeedbackToast, beginSubmission, finishSubmission } = useContactDraft();
   const [fieldErrors, setFieldErrors] = useState({});
+  const [honeypot, setHoneypot] = useState('');
   const submittingRef = useRef(false);
   const submitButtonRef = useRef(null);
   const receiptRef = useRef(null);
@@ -39,6 +69,8 @@ const Contact = () => {
   const presentsOutcome = Boolean(outcome && (hasUnpresentedOutcome || announcingOutcome === outcome));
   const submitLead = useMutation(api.leads.submitLead);
   const pageMotion = usePageMotion();
+
+  const clientTokenRef = useRef(null);
 
   useEffect(() => {
     if (!claimOutcomePresentation(outcome)) return;
@@ -104,7 +136,12 @@ const Contact = () => {
     submittingRef.current = true;
 
     try {
-      await submitLead(validation.value);
+      clientTokenRef.current ??= contactClientToken();
+      await submitLead({
+        ...validation.value,
+        clientToken: clientTokenRef.current,
+        hp_field: honeypot,
+      });
     } catch (error) {
       const convexMessage =
         typeof error?.data === 'string'
@@ -129,6 +166,7 @@ const Contact = () => {
     submittingRef.current = false;
     finishSubmission(submittedFields, true);
     setFieldErrors({});
+    setHoneypot('');
   };
 
   return (
@@ -143,6 +181,19 @@ const Contact = () => {
               className="form-panel detection-panel min-w-0 bg-gradient-to-b from-[rgba(139,92,246,0.035)] to-transparent bg-[length:100%_22%] bg-no-repeat p-7 px-[26px] pb-[26px]"
             >
               <DetectionLabel aria-hidden="true">PROJECT · REQUEST</DetectionLabel>
+              <div className="pointer-events-none absolute h-0 w-0 overflow-hidden" aria-hidden="true">
+                <label htmlFor="hp_field">Leave this field empty</label>
+                <input
+                  id="hp_field"
+                  name="hp_field"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(event) => setHoneypot(event.target.value)}
+                  disabled={isSubmitting}
+                />
+              </div>
 
               <div className="contact-detection-field mb-5">
                 <div className="contact-detection-frame" data-filled={Boolean(formState.name)}>

@@ -59,6 +59,7 @@ const timestamp = now.toISOString();
 const emailSafeTimestamp = timestamp.replace(/[^0-9]/g, "");
 const testLead = {
   name: "Convex Smoke Test",
+  clientToken: crypto.randomUUID(),
   email: `convex-smoke-test+${emailSafeTimestamp}@example.com`,
   budget: "< \u20ac5k",
   description: [
