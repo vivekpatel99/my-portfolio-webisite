@@ -22,7 +22,7 @@ env:
   VITE_CONVEX_URL: ${{ vars.VITE_CONVEX_URL || vars.PRODUCTION_CONVEX_URL || vars.CONVEX_URL || secrets.VITE_CONVEX_URL || secrets.PRODUCTION_CONVEX_URL || secrets.CONVEX_URL }}
 jobs:
   secret-scan:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_LIGHT || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +52,7 @@ jobs:
           # Range scan only. Older history, including a rotated key, is not a current failure.
           "$RUNNER_TEMP/gitleaks" detect --source "$GITHUB_WORKSPACE" --redact --exit-code 1 --log-opts="$range"
   unit-tests:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_HEAVY || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -69,7 +69,7 @@ jobs:
           sudo apt-get install --yes --no-install-recommends ffmpeg
       - run: npm test -- --maxWorkers=2
   production-build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_HEAVY || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -135,7 +135,7 @@ jobs:
           compression-level: 0
   apache-service-qa:
     needs: production-build
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_LIGHT || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -169,7 +169,7 @@ jobs:
           - { browser: chromium, shard: 4, shards: 4 }
           - { browser: webkit, shard: 1, shards: 2 }
           - { browser: webkit, shard: 2, shards: 2 }
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_HEAVY || 'ubuntu-latest' }}
     container: mcr.microsoft.com/playwright:v1.60.0-noble
     timeout-minutes: 15
     env:
@@ -238,7 +238,7 @@ jobs:
           - 1
           - 2
           - 3
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_HEAVY || 'ubuntu-latest' }}
     container: mcr.microsoft.com/playwright:v1.60.0-noble
     timeout-minutes: 15
     env:
@@ -270,7 +270,7 @@ jobs:
         viewport:
           - desktop
           - mobile
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_HEAVY || 'ubuntu-latest' }}
     container: mcr.microsoft.com/playwright:v1.60.0-noble
     timeout-minutes: 15
     env:
@@ -303,7 +303,7 @@ jobs:
             npm run qa:motion -- "${motion_projects[@]}"
           fi
   telemetry-qa:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_HEAVY || 'ubuntu-latest' }}
     container: mcr.microsoft.com/playwright:v1.60.0-noble
     timeout-minutes: 15
     env:
@@ -331,7 +331,7 @@ jobs:
       - name: Verify production Replay consent lifecycle with synthetic transport
         run: npm run qa:replay-consent
   test-and-build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER_LIGHT || 'ubuntu-latest' }}
     timeout-minutes: 5
     needs:
       - unit-tests

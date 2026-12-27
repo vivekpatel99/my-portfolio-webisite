@@ -110,6 +110,10 @@ dependencies fail and rejects failures, cancellations, skipped jobs, and missing
 results. Do not replace this gate with a check that merely starts the tests.
 
 CI limits unit-test file workers and passive/contact browser workers to two.
+Jobs default to stock `ubuntu-latest` and can cut over to faster hosted runners
+(for example Blacksmith `CI_RUNNER_HEAVY=blacksmith-8vcpu-ubuntu-2404` and
+`CI_RUNNER_LIGHT=blacksmith-2vcpu-ubuntu-2404`) via repository Actions variables
+without editing the workflow.
 Nested publication fixture test runners also cap file workers at two; the outer
 Vitest worker limit does not constrain a child runner.
 Passive and contact shards balance individual tests, and contact cases use

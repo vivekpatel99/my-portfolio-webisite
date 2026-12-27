@@ -142,4 +142,10 @@ describe('parallel CI and sanitized QA artifacts', () => {
     expect(upload.with['if-no-files-found']).toBe('ignore');
     expect(upload.with['retention-days']).toBe(7);
   });
+
+  it('defaults every job safely to ubuntu-latest when custom runner variables are unset', () => {
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+      expect(job['runs-on'], name).toMatch(/^\$\{\{ vars\.CI_RUNNER_(?:HEAVY|LIGHT) \|\| 'ubuntu-latest' \}\}$/);
+    }
+  });
 });
