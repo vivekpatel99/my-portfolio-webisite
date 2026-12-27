@@ -44,4 +44,11 @@ crons.interval(
   {}
 );
 
+crons.interval(
+  "purge expired contact rate limits",
+  { minutes: 10 },
+  internal.leads.purgeExpiredContactRateLimits,
+  {},
+);
+
 export default crons;

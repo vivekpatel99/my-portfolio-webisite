@@ -18,6 +18,13 @@ export const MAX_RAW_BUDGET_LENGTH = 64;
 
 export const CONTACT_LEAD_VALIDATION_ERROR =
   "We couldn't submit your request. Please check the form and try again.";
+export const CLIENT_RATE_LIMIT_ERROR =
+  "Too many requests from this device. Please wait a few minutes and try again.";
+export const HONEYPOT_FIELD = "hp_field";
+export const CLIENT_TOKEN_FIELD = "clientToken";
+// UUID v4. The browser token is only the rate-limit key when Convex has no client IP.
+export const CLIENT_TOKEN_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type ContactLeadInput = {
@@ -25,6 +32,9 @@ export type ContactLeadInput = {
   email: string;
   budget?: string;
   description: string;
+  // Optional abuse-control fields. submitLead strips them before lead validation.
+  clientToken?: string;
+  hp_field?: string;
 };
 
 const CONTACT_LEAD_FIELDS = new Set(["name", "email", "budget", "description"]);

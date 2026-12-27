@@ -90,8 +90,8 @@ older runs for the same pull request. Pushes to `develop` and `main` use one
 concurrency group per commit, so no integration or release run is cancelled or
 dropped while pending.
 
-Unit tests, the production build, contact lifecycle QA, reduced-motion QA, and
-fake telemetry QA run independently; contact lifecycle QA is split into three
+Unit tests, secret scanning, the production build, contact lifecycle QA, reduced-motion QA, and
+fake telemetry QA run independently. Secret scanning checks only commits added by that pull request or push, so older history is not a current failure. Contact lifecycle QA is split into three
 test-level shards. Apache service-route QA and six passive browser QA shards
 (four Chromium, two WebKit) consume the same validated production build, whose archive preserves hidden
 deployment files such as `.htaccess`. Each shard publishes its
