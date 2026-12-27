@@ -32,7 +32,8 @@ if (isMain) {
   let changedFiles = [];
   if (eventName === 'pull_request' && baseRef === 'develop' && process.env.PR_BASE && process.env.PR_HEAD) {
     try {
-      const output = execFileSync('git', ['diff', '--name-only', `${process.env.PR_BASE}...${process.env.PR_HEAD}`], {
+      // Report both paths so moving runtime code into docs still runs full CI.
+      const output = execFileSync('git', ['diff', '--name-only', '--no-renames', `${process.env.PR_BASE}...${process.env.PR_HEAD}`], {
         encoding: 'utf8',
       });
       changedFiles = output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
