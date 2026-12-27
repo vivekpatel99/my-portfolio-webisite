@@ -132,8 +132,7 @@ The required `test-and-build` check aggregates every CI job. It runs even when
 dependencies fail and rejects failures, cancellations, skipped jobs, and missing
 results. Do not replace this gate with a check that merely starts the tests.
 
-CI limits unit-test file workers to two. Contact QA and each passive browser
-shard use four workers to match the four CPUs on public `ubuntu-latest` runners.
+CI runs unit-test, passive, and contact workers at four (matching public `ubuntu-latest` 4-vCPU runners).
 Nested publication fixture test runners also cap file workers at two; the outer
 Vitest worker limit does not constrain a child runner.
 Passive and contact shards balance individual tests, and contact cases use
