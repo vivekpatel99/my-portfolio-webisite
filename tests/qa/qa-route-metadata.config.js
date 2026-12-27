@@ -12,7 +12,8 @@ const outputDir = process.env.QA_METADATA_OUTPUT_DIR || fs.mkdtempSync(path.join
 export default defineConfig({
   testDir: '.',
   testMatch: 'qa-route-metadata.spec.js',
-  workers: 1,
+  fullyParallel: Boolean(process.env.CI),
+  workers: process.env.CI ? 4 : 1,
   timeout: 30_000,
   expect: { timeout: 10_000 },
   outputDir: path.join(outputDir, 'results'),
