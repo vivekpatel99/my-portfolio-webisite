@@ -26,7 +26,7 @@ const scopeList = (heading, items, index) => React.createElement(
     { className: 'border-t border-white/10' },
     items.map((item) => React.createElement(
       'li',
-      { key: item, className: 'flex gap-4 border-b border-white/10 py-3.5 text-sm leading-relaxed text-[#c5c6cd] sm:text-base' },
+      { key: item, className: 'flex gap-4 [overflow-wrap:anywhere] hyphens-auto border-b border-white/10 py-3.5 text-sm leading-relaxed text-[#c5c6cd] sm:text-base' },
       React.createElement('span', { 'aria-hidden': true, className: 'mt-[0.6em] h-1.5 w-1.5 shrink-0 bg-[#8B5CF6]' }),
       item,
     )),

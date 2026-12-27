@@ -657,6 +657,7 @@ describe('case-study publication boundary', () => {
     const withdrawnFiles = outputFiles(dist);
     const outputText = Buffer.concat(withdrawnFiles.map((file) => readFileSync(file))).toString('latin1');
     expect(outputText).not.toContain('fixture-case-study');
+    expect(outputText).not.toContain('Rechnungsdaten mit n8n extrahieren');
     expect(existsSync(path.join(dist, 'project/fixture-case-study'))).toBe(false);
     expect(existsSync(path.join(dist, 'assets/case-studies/fixture-approved.webp'))).toBe(false);
     expect(existsSync(initialEntry)).toBe(false);

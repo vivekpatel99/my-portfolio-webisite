@@ -370,19 +370,19 @@ test.describe('keyboard focus regressions', () => {
       await expectDrawerActionVisible(firstNavItem, 'Services at scroll start');
 
       // Keyboard: every focused action is brought fully into view, both directions.
-      for (const index of [2, 3, 4, 5, 6, 0, 1]) {
+      for (const index of [2, 3, 4, 5, 6, 7, 0, 1]) {
         await page.keyboard.press('Tab');
         await expect(actions.nth(index)).toBeFocused();
         await expectDrawerActionVisible(actions.nth(index), `Tab to ${MENU_ACTIONS[index]}`);
       }
-      for (const index of [0, 6, 5, 4, 3, 2, 1]) {
+      for (const index of [0, 7, 6, 5, 4, 3, 2, 1]) {
         await page.keyboard.press('Shift+Tab');
         await expect(actions.nth(index)).toBeFocused();
         await expectDrawerActionVisible(actions.nth(index), `Shift+Tab to ${MENU_ACTIONS[index]}`);
       }
 
       // Programmatic scrollIntoView: each action can be scrolled into view, to the end and back.
-      for (const index of [6, 0, 1, 2, 3, 4, 5, 6]) {
+      for (const index of [7, 0, 1, 2, 3, 4, 5, 6, 7]) {
         await actions.nth(index).evaluate((element) => element.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
         await expectDrawerActionVisible(actions.nth(index), `scrollIntoView ${MENU_ACTIONS[index]}`);
       }

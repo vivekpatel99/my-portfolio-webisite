@@ -151,7 +151,15 @@ describe('Project collection return link', () => {
   });
 
   it('shows a German collection return link from the original English article route', async () => {
-    const project = caseStudies.find(({ slug }) => slug === 'ai-invoice-processing-automation');
+    const project = caseStudies[0];
+    if (!project) {
+      // The withdrawal fixture deliberately publishes no articles.
+      renderProject('/project/unpublished-case-study/?from=collection&lang=de');
+      expect(screen.getByRole('heading', { name: 'Page Not Found' })).toBeTruthy();
+      expect(screen.queryByRole('link', { name: 'Fallstudien auf Deutsch' })).toBeNull();
+      return;
+    }
+
     renderProject(`/project/${project.slug}/?from=collection&lang=de&source=test`);
 
     expect(screen.getByRole('heading', { name: project.title })).toBeTruthy();

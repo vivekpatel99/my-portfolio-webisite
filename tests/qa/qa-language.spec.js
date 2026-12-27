@@ -1,7 +1,7 @@
 import { expect, test } from './qa-test.js';
 import { translatedRoutePairs } from '../../src/lib/localizedRoutes.js';
 import { absoluteUrl } from '../../src/lib/seoConfig.js';
-import { caseStudySlugs } from '../../src/data/caseStudies.js';
+import { caseStudySlugs, collectionCaseStudies } from '../../src/data/caseStudies.js';
 
 test.skip(process.env.QA_LOCAL_ONLY !== '1', 'Language acceptance requires a loopback build preview.');
 
@@ -40,8 +40,11 @@ test('mobile keyboard switching preserves a query and section anchor through Bac
     localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
   });
   await page.goto('/?utm_source=qa#services');
+  // Wait for the initial hash navigation to finish before moving keyboard focus.
+  await expect(page.locator('#services')).toBeFocused();
   const toggle = page.locator('header button[aria-controls="mobile-menu"]');
   await toggle.focus();
+  await expect(toggle).toBeFocused();
   await page.keyboard.press('Enter');
   const menu = page.getByRole('dialog', { name: 'Navigation menu' });
   await expect(menu.getByRole('button', { name: 'Close navigation menu' })).toBeFocused();
@@ -69,7 +72,9 @@ test('a German case card opens the English article and can return to its German 
   });
   await page.goto('/de/case-studies/');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('FALLSTUDIEN');
-  const article = page.getByRole('link', { name: /Fallstudie auf Englisch/ }).first();
+  await page.getByRole('button', { name: 'Mehr laden' }).click();
+  const article = page.getByRole('link', { name: /Fallstudie auf Englisch/ }).nth(6);
+  await expect(article).toHaveAccessibleName(`${collectionCaseStudies[6].germanCard.title} (Fallstudie auf Englisch)`);
   await expect(article).toHaveAttribute('hreflang', 'en');
   await article.click();
   await expect(page).toHaveURL(/\/project\/[^/]+\//);
@@ -78,7 +83,22 @@ test('a German case card opens the English article and can return to its German 
   await expect(returnLink).toHaveAttribute('href', '/de/case-studies/?resume=1');
   await returnLink.click();
   await expect(page).toHaveURL(/\/de\/case-studies\//);
+  await expect(page.getByRole('button', { name: 'Alle Fallstudien angezeigt' })).toHaveAttribute('aria-disabled', 'true');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+});
+
+test('German collection labels and long service terms fit at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/de/case-studies/');
+  const more = page.getByRole('button', { name: 'Mehr laden' });
+  await expect(more).toBeEnabled();
+  const label = more.locator('.detection-label');
+  expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  await page.goto('/de/services/data-extraction-automation-sprint/');
+  const item = page.getByRole('listitem').filter({ hasText: 'Dokumentenmanagementsystem' });
+  await expect(item).toBeVisible();
+  expect(await item.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 test.describe('German direct visits without JavaScript', () => {

@@ -8,7 +8,6 @@ import {
   saveBrowsingState,
 } from '../lib/caseStudyBrowsing.js';
 import { useLocale } from '../lib/locale.js';
-import { germanCardCopy } from '../data/caseStudies.de.js';
 import { DetectionLabel } from './DetectionFrame.js';
 import CaseStudyCard from './CaseStudyCard.js';
 
@@ -162,7 +161,7 @@ const CaseStudyCollection = ({ stories = collectionCaseStudies, children = null 
           key: story.slug,
           href: caseStudyArticleHref(story.slug, { locale }),
           hrefLang: german ? 'en' : undefined,
-        }, german ? `${germanCardCopy(story).title ?? story.title} (auf Englisch)` : story.title)),
+        }, german ? `${story.germanCard?.title ?? story.title} (auf Englisch)` : story.title)),
       ),
     )
     : null;
@@ -171,7 +170,7 @@ const CaseStudyCollection = ({ stories = collectionCaseStudies, children = null 
       'button',
       {
         type: 'button',
-        className: 'detection-panel detection-action detection-action--labeled mt-10 inline-flex',
+        className: `detection-panel detection-action detection-action--labeled mt-10 inline-flex${german && hasMore ? ' w-40' : ''}`,
         onClick: loadMore,
         // Without JavaScript the button cannot work, so the static markup ships it disabled.
         // Once exhausted it stays focusable via aria-disabled: natively disabling a focused

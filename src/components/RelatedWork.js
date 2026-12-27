@@ -1,5 +1,4 @@
 import React from 'react';
-import { germanCardCopy } from '../data/caseStudies.de.js';
 import { caseStudyArticleHref } from '../lib/caseStudyBrowsing.js';
 import { getPublishedRelatedWork } from '../data/relatedWork.js';
 
@@ -16,7 +15,7 @@ export default function RelatedWork({ slugs, className = '', locale = 'en' }) {
   },
   React.createElement('h2', { className: 'mb-4 text-xl font-medium text-white' }, heading),
   React.createElement('ul', { className: 'space-y-5' }, stories.map((story) => {
-    const copy = german ? germanCardCopy(story) : {};
+    const copy = german ? story.germanCard ?? {} : {};
     return React.createElement('li', { key: story.slug },
       React.createElement('a', {
         href: caseStudyArticleHref(story.slug, { locale }),

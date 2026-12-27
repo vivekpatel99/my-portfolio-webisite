@@ -1,6 +1,5 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { germanCardCopy } from '../data/caseStudies.de.js';
 import { caseStudyArticleHref } from '../lib/caseStudyBrowsing.js';
 import { useLocale } from '../lib/locale.js';
 import { caseStudyDisplaySrc } from '../lib/caseStudyThumbnails.js';
@@ -47,7 +46,7 @@ const CaseStudyCard = ({
 }) => {
   const locale = useLocale();
   const german = locale === 'de';
-  const copy = german ? germanCardCopy(project) : {};
+  const copy = german ? project.germanCard ?? {} : {};
   const title = copy.title ?? (project.cardTitle || project.title);
   const completionDate = formatCompletionDate(project.completedAt, locale);
   const cardCaption = copy.caption ?? (project.cardCaption || project.image?.caption);
