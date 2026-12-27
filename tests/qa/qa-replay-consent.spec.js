@@ -274,16 +274,26 @@ for (const mode of ['session', 'buffer']) {
   });
 }
 
+async function recordingListenerCount(page, pendingWork) {
+  return page.evaluate(async (work) => {
+    if (work === 'compression') {
+      // Sentry switches to the worker before it has acknowledged the buffered
+      // events. Each pending acknowledgement temporarily adds a message listener.
+      const buffer = window.qa.replay._replay.eventBuffer;
+      await buffer.ensureWorkerIsLoaded();
+      if (buffer.type !== 'worker') throw new Error('Replay compression worker did not start');
+    }
+    return window.qa.listenerCount();
+  }, pendingWork);
+}
+
 for (const mode of ['session', 'buffer']) {
   for (const pendingWork of ['send', 'compression']) {
     test(`${mode}: withdraw waits for a mutation-limit stop with pending ${pendingWork}`, async ({ page }) => {
       await setup(page, mode);
       await page.evaluate((work) => { window.qa.compression = work === 'compression'; }, pendingWork);
       await accept(page);
-      if (pendingWork === 'compression') {
-        await page.waitForFunction(() => window.qa.replay._replay.eventBuffer.type === 'worker');
-      }
-      const activeListeners = await page.evaluate(() => window.qa.listenerCount());
+      const activeListeners = await recordingListenerCount(page, pendingWork);
       await page.evaluate((work) => {
         const recorder = window.qa.replay._replay;
         const stop = recorder.stop.bind(recorder);
@@ -329,7 +339,7 @@ for (const mode of ['session', 'buffer']) {
       await page.waitForFunction(() => window.qa.replay.getReplayId(), null, { timeout: 2000 });
       await page.waitForTimeout(250);
       expect(await page.evaluate(() => Boolean(window.qa.replay._replay._stopRecording))).toBe(true);
-      expect(await page.evaluate(() => window.qa.listenerCount())).toBe(activeListeners);
+      expect(await recordingListenerCount(page, pendingWork)).toBe(activeListeners);
       expect(await page.evaluate(() => window.qa.envelopes.length)).toBe(sent);
       await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
       await stopped(page);
