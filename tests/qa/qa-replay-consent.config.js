@@ -5,7 +5,8 @@ export default defineConfig({
   testMatch: 'qa-replay-consent.spec.js',
   outputDir: process.env.QA_REPLAY_OUTPUT_DIR ?? '/tmp/replay-consent-results',
   reporter: 'list',
-  workers: 1,
+  fullyParallel: true,
+  workers: process.env.CI ? 4 : undefined,
   use: { baseURL: process.env.QA_REPLAY_URL ?? 'http://127.0.0.1:5401', serviceWorkers: 'block' },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },

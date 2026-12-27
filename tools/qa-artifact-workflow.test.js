@@ -122,10 +122,15 @@ describe('parallel CI and sanitized QA artifacts', () => {
   });
 
   it('runs isolated telemetry after Convex URL validation with local-only safe artifacts', () => {
+    const telemetry = workflow.jobs['telemetry-qa'];
+    expect(telemetry.strategy['fail-fast']).toBe(false);
+    expect(telemetry.strategy.matrix.browser).toEqual(['chromium', 'webkit']);
     const steps = stepsFor('telemetry-qa');
     expect(steps.findIndex((step) => step.name === 'Run fake telemetry boundary QA'))
       .toBeGreaterThan(steps.findIndex((step) => step.name === 'Validate production-like Convex URL'));
     expect(namedStep('telemetry-qa', 'Run fake telemetry boundary QA').run).toBe('npm run qa:telemetry-boundary');
+    expect(namedStep('telemetry-qa', 'Verify production Replay consent lifecycle with synthetic transport').run)
+      .toBe('npm run qa:replay-consent -- --project=${{ matrix.browser }}');
     for (const job of ['passive-qa', 'contact-qa', 'motion-qa', 'telemetry-qa']) {
       expect(workflow.jobs[job].env.QA_LOCAL_ONLY).toBe('1');
       expect(workflow.jobs[job].env.QA_ARTIFACT_SAFE_MODE).toBe('1');

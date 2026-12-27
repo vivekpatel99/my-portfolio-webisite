@@ -324,6 +324,12 @@ jobs:
             npm run qa:motion -- "${motion_projects[@]}"
           fi
   telemetry-qa:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser:
+          - chromium
+          - webkit
     runs-on: ubuntu-latest
     container: mcr.microsoft.com/playwright:v1.60.0-noble
     timeout-minutes: 15
@@ -345,12 +351,13 @@ jobs:
         shell: bash
         run: bash tools/validate-convex-url.sh
       - name: Run fake telemetry boundary QA
+        if: matrix.browser == 'chromium'
         env:
           QA_LOCAL_ONLY: "1"
           QA_ARTIFACT_SAFE_MODE: "1"
         run: npm run qa:telemetry-boundary
       - name: Verify production Replay consent lifecycle with synthetic transport
-        run: npm run qa:replay-consent
+        run: npm run qa:replay-consent -- --project=${{ matrix.browser }}
   regression-qa:
     needs: production-build
     strategy:
