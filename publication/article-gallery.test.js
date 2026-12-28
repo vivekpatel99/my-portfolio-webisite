@@ -128,14 +128,20 @@ describe('approved article galleries', () => {
   });
 
   it.each([
-    ['a non-array gallery', (content) => { content.gallery = {}; }, /gallery must be an array/],
-    ['missing dimensions', (content) => { delete oneVideo(content).width; }, /requires intrinsic dimensions/],
-    ['a missing video poster', (content) => { delete oneVideo(content).poster; }, /requires an approved image poster/],
-    ['a video used as a poster', (content) => { const video = oneVideo(content); video.poster = video.src; }, /requires an approved image poster/],
+    ['a non-array gallery', (content) => { content.gallery = {}; }, /\.gallery: must be an array/],
+    ['missing dimensions', (content) => { delete oneVideo(content).width; }, /\.width: must be a positive integer/],
+    ['a missing video poster', (content) => { delete oneVideo(content).poster; }, /\.poster: requires a safe public case-study image poster/],
+    ['a video used as a poster', (content) => { const video = oneVideo(content); video.poster = video.src; }, /\.poster: requires a safe public case-study image poster/],
     ['unapproved video bytes', (content, manifest) => { delete manifest.assets[oneVideo(content).src]; }, /unapproved asset/],
     ['an unapproved poster', (content) => { oneVideo(content).poster = '/assets/case-studies/missing-poster.png'; }, /unapproved asset/],
-    ['an unsupported media format', (content) => { oneVideo(content).src = '/assets/case-studies/file.html'; }, /approved image or MP4 path/],
-    ['a remote video', (content) => { oneVideo(content).src = 'https://example.com/file.mp4'; }, /unsafe case-study asset path/],
+    ['an unsupported media format', (content) => {
+      const video = oneVideo(content);
+      video.src = '/assets/case-studies/file.html';
+      delete video.poster;
+    }, /\.src: must use a safe public case-study image path/],
+    ['a remote video', (content) => { oneVideo(content).src = 'https://example.com/file.mp4'; }, /\.src: must use a safe public case-study MP4 path/],
+    ['a poster on an image', (content) => { oneChart(content).poster = oneVideo(content).poster; }, /\.gallery\[\d+\]: contains unsupported fields: poster/],
+    ['a whitespace-only image caption', (content) => { oneChart(content).caption = '  '; }, /\.caption: must be a non-empty string/],
     ['incorrect image dimensions', (content) => { oneChart(content).width = 1; }, /dimensions do not match/],
     ['changed asset approval', (content, manifest) => { manifest.assets[oneVideo(content).src].approval.sha256 = '0'.repeat(64); }, /bytes changed without approval/],
   ])('rejects %s before publication', (_, change, expected) => {

@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import postcss from 'postcss';
 import React from 'react';
@@ -6,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import CaseStudyArticle from '../src/components/CaseStudyArticle.js';
 import { parseMarkdownCaseStudy } from '../publication/markdown-case-study.js';
 import { createCaseStudyPreviewServer, previewIsAllowed } from './preview-case-study.js';
-import { assertLocalPreviewDirectory } from './preview-path.js';
+import { assertLocalPreviewDirectory, previewRoot } from './preview-path.js';
 
 const story = parseMarkdownCaseStudy({
   filePath: 'fixture.md',
@@ -112,7 +115,37 @@ describe('case-study preview renderer', () => {
   it('keeps candidate output inside the ignored preview directory', () => {
     expect(() => assertLocalPreviewDirectory('public')).toThrow(/must stay under/);
     expect(() => assertLocalPreviewDirectory('dist')).toThrow(/must stay under/);
-    expect(assertLocalPreviewDirectory('.case-study-preview/test-output')).toContain('.case-study-preview/test-output');
+  });
+
+  it('resolves a symlinked parent before creating the full preview path', () => {
+    mkdirSync(previewRoot, { recursive: true });
+    const directory = mkdtempSync(path.join(previewRoot, 'preview-path-'));
+    try {
+      const target = path.join(directory, 'target');
+      mkdirSync(target);
+      const link = path.join(directory, 'alias');
+      symlinkSync(target, link, 'junction');
+      const effective = path.join(target, '..notes', 'nested');
+      expect(assertLocalPreviewDirectory(path.join(link, '..notes', 'nested'))).toBe(effective);
+      expect(existsSync(effective)).toBe(true);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a symlinked parent that escapes the preview root before creating directories', () => {
+    mkdirSync(previewRoot, { recursive: true });
+    const directory = mkdtempSync(path.join(previewRoot, 'preview-path-'));
+    const outside = mkdtempSync(path.join(tmpdir(), 'preview-outside-'));
+    try {
+      const link = path.join(directory, 'alias');
+      symlinkSync(outside, link, 'junction');
+      expect(() => assertLocalPreviewDirectory(path.join(link, 'missing', 'nested'))).toThrow(/must stay under/);
+      expect(existsSync(path.join(outside, 'missing'))).toBe(false);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 });
 

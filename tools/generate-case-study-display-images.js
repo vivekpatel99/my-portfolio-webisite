@@ -3,6 +3,7 @@ import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, 
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 import sharp from 'sharp';
 import { compileCaseStudyPublication, repositoryRoot } from '../publication/compile-case-studies.js';
 import { caseStudyThumbnailRegistry } from '../publication/case-study-derivatives.js';
@@ -195,25 +196,33 @@ export const generateCaseStudyDisplayImages = async ({
   }
 };
 
-const argumentValue = (name) => {
-  const index = process.argv.indexOf(name);
-  if (index === -1) return undefined;
-  const value = process.argv[index + 1];
-  if (!value || value.startsWith('--')) throw new Error(`${name} requires a path`);
-  return value;
-};
+export function parseDisplayImageCliArgs(args = process.argv.slice(2)) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      write: { type: 'boolean' },
+      check: { type: 'boolean' },
+      'temp-directory': { type: 'string' },
+    },
+    strict: true,
+    allowPositionals: false,
+  });
+  if (values.write && values.check) throw new Error('Use either --write or --check, not both');
+  const temporaryDirectoryParent = values['temp-directory'];
+  if (temporaryDirectoryParent !== undefined && (!temporaryDirectoryParent.trim() || temporaryDirectoryParent.startsWith('--'))) {
+    throw new Error('--temp-directory requires a path');
+  }
+  return {
+    mode: values.write ? 'write' : values.check ? 'check' : 'report',
+    temporaryDirectoryParent: temporaryDirectoryParent ?? os.tmpdir(),
+  };
+}
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (isMain) {
-  const write = process.argv.includes('--write');
-  const check = process.argv.includes('--check');
-  if (write && check) throw new Error('Use either --write or --check, not both');
-  const mode = write ? 'write' : check ? 'check' : 'report';
-  const result = await generateCaseStudyDisplayImages({
-    mode,
-    temporaryDirectoryParent: argumentValue('--temp-directory') ?? os.tmpdir(),
-  });
-  if (mode === 'check') {
+  const options = parseDisplayImageCliArgs();
+  const result = await generateCaseStudyDisplayImages(options);
+  if (options.mode === 'check') {
     process.stdout.write(`Verified ${result.uniqueAssets} regenerated display derivatives for ${result.bindings.length} published image sources.\n`);
   } else {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);

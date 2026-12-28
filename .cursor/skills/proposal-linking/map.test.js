@@ -284,6 +284,13 @@ describe('ignored routes', () => {
 });
 
 describe('host allowlist', () => {
+  it.each(['contact@vivekapatel.com', 'mailto:contact@vivekapatel.com', 'not-vivekapatel.com'])(
+    'does not extract an apex link from %s',
+    (text) => {
+      expect(auditProposalText(text)).toEqual({ ok: true, links: [], rejected: [], error: null });
+    },
+  );
+
   it('rejects homograph evil host', () => {
     const evil =
       'https://www.vivekapatel.com.evil.com/project/n8n-openai-data-extraction/';
@@ -301,6 +308,20 @@ describe('host allowlist', () => {
     expect(audit.links).toEqual([]);
     expect(audit.rejected).toEqual([]);
   });
+});
+
+it.each([':', '!?', '**', '_', '~~', '`', '.,;'])('strips trailing prose or Markdown delimiters %s', (suffix) => {
+  const url = READY_HREFS[0].slice(0, -1);
+  expect(auditProposalText(`See ${url}${suffix}`).links).toEqual([READY_HREFS[0]]);
+});
+
+it.each([
+  ['/project/n8n-python-ai-agents', 'blocked'],
+  ['/project/not-a-real-slug', 'unknown'],
+])('deduplicates rejected links to %s with and without a trailing slash', (pathname, status) => {
+  const href = `${BASE}${pathname}/`;
+  const result = auditProposalText(`See ${BASE}${pathname} and ${href}`);
+  expect(result.rejected).toEqual([expect.objectContaining({ status, href, path: `${pathname}/` })]);
 });
 
 describe('protocol-relative URLs', () => {

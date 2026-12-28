@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -185,6 +185,47 @@ describe('Markdown case-study preparation', () => {
     writeFileSync(snapshotPath, 'tampered snapshot');
     expect(() => prepareMarkdownCaseStudies({ sourceFiles: [sourcePath], outputDirectory: path.dirname(result.candidatePath), assetsRoot })).toThrow(/candidate snapshot .* has changed bytes/);
     expect(readFileSync(result.candidatePath, 'utf8')).toBe(prior);
+  });
+
+  it('rejects a dangling symlink at the candidate asset directory', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'markdown-case-study-snapshot-link-'));
+    temporaryDirectories.push(directory);
+    const sourcePath = path.join(directory, 'fixture.md');
+    writeFileSync(sourcePath, source());
+    const target = path.join(directory, 'missing-assets');
+    const snapshotDirectory = path.join(directory, 'assets');
+    symlinkSync(target, snapshotDirectory, 'dir');
+
+    expect(() => prepareMarkdownCaseStudies({ sourceFiles: [sourcePath], outputDirectory: directory }))
+      .toThrow(/Candidate asset directory must not be a symlink/);
+    expect(lstatSync(snapshotDirectory).isSymbolicLink()).toBe(true);
+    expect(existsSync(target)).toBe(false);
+  });
+
+  it('rolls back only newly created snapshots when saving candidate.json fails', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'markdown-case-study-snapshot-rollback-'));
+    temporaryDirectories.push(directory);
+    const assetsRoot = path.join(directory, 'source-assets');
+    const outputDirectory = path.join(directory, 'preview');
+    mkdirSync(assetsRoot);
+    const fixture = path.join(directory, 'fixture.md');
+    const shipped = path.join(process.cwd(), 'public/assets/case-studies');
+    copyFileSync(path.join(shipped, 'planning-graph.webp'), path.join(assetsRoot, 'first.webp'));
+    copyFileSync(path.join(shipped, 'sports-video-analytics-yolo-24b3bf7a4e342c9fb57488d8570f9bfa695e2321483670ed66b798df654385f0.png'), path.join(assetsRoot, 'second.png'));
+    const original = source().replace('## The outcome', '![First screenshot](first.webp)\n\n## The outcome');
+    writeFileSync(fixture, original);
+    const options = { sourceFiles: [fixture], outputDirectory, assetsRoot };
+    const { candidatePath, assets } = prepareMarkdownCaseStudies(options);
+    const snapshotPath = path.join(outputDirectory, Object.values(assets)[0].source);
+    const before = readFileSync(snapshotPath);
+    rmSync(candidatePath);
+    mkdirSync(candidatePath);
+    writeFileSync(fixture, original.replace('## The outcome', '![Second screenshot](second.png)\n\n## The outcome'));
+
+    expect(() => prepareMarkdownCaseStudies(options)).toThrow(/EISDIR/);
+    expect(readFileSync(snapshotPath)).toEqual(before);
+    expect(readdirSync(path.dirname(snapshotPath))).toEqual([path.basename(snapshotPath)]);
+    expect(readdirSync(outputDirectory).sort()).toEqual(['assets', 'candidate.json']);
   });
 
   it('keeps an authored image and MP4 gallery through prepare, reload, and stage', async () => {

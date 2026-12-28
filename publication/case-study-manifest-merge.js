@@ -1,5 +1,5 @@
 const assertStore = (store, label) => {
-  if (!store || !Array.isArray(store.records) || !store.claims || typeof store.claims !== 'object' || Array.isArray(store.claims) || (store.assets !== undefined && (typeof store.assets !== 'object' || Array.isArray(store.assets)))) {
+  if (!store || !Array.isArray(store.records) || !store.claims || typeof store.claims !== 'object' || Array.isArray(store.claims) || (store.assets !== undefined && (!store.assets || typeof store.assets !== 'object' || Array.isArray(store.assets)))) {
     throw new Error(`${label} must contain records and claims`);
   }
 };

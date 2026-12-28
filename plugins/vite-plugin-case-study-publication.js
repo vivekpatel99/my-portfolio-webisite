@@ -120,6 +120,7 @@ export const deploymentHtaccess = (template, slugs) => {
 export default function caseStudyPublicationPlugin({ root = process.cwd() } = {}) {
   const projectRoot = path.resolve(root);
   const publicProjection = normalize(path.join(projectRoot, 'publication/public-case-studies.js'));
+  const publicationPrefix = `${normalize(path.join(projectRoot, 'publication'))}/`;
   return {
     name: 'case-study-publication-boundary',
     enforce: 'pre',
@@ -130,18 +131,33 @@ export default function caseStudyPublicationPlugin({ root = process.cwd() } = {}
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
         let pathname;
-        try { pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname); } catch { return next(); }
-        if (pathname === '/sitemap.xml') {
+        try {
+          pathname = decodeURIComponent((request.url ?? '/').split('?')[0]);
+        } catch {
+          response.statusCode = 400;
+          return response.end();
+        }
+        // Vite resolves absolute-form targets (http://host/path) to files, so only origin-form is accepted here.
+        if (!pathname.startsWith('/') || pathname.includes('\0') || /%[0-9a-fA-F]{2}/.test(pathname)) {
+          response.statusCode = 400;
+          return response.end();
+        }
+        pathname = path.posix.normalize(pathname.replace(/\\/g, '/'));
+        const caseStudyDirectory = '/assets/case-studies';
+        const rawAlias = `/public${caseStudyDirectory}`;
+        if (pathname === '/sitemap.xml'
+          || pathname === caseStudyDirectory
+          || pathname === rawAlias
+          || pathname.startsWith(`${rawAlias}/`)
+          || (pathname.startsWith('/@fs/') && /\/public\/assets\/case-studies(?:\/|$)/.test(pathname))) {
           response.statusCode = 404;
           return response.end();
         }
         try {
-          const rawCaseStudyAlias = pathname.startsWith('/public/assets/case-studies/')
-            || (pathname.startsWith('/@fs/') && pathname.includes('/public/assets/case-studies/'));
-          if (pathname.startsWith('/assets/case-studies/') || rawCaseStudyAlias) {
+          if (pathname.startsWith(`${caseStudyDirectory}/`)) {
             const publication = compileCaseStudyPublication({ root: projectRoot });
             const referenced = referencedDeliveryUrls(publication);
-            if (rawCaseStudyAlias || !referenced.has(pathname)) {
+            if (!referenced.has(pathname)) {
               response.statusCode = 404;
               return response.end();
             }
@@ -158,7 +174,7 @@ export default function caseStudyPublicationPlugin({ root = process.cwd() } = {}
       });
     },
     handleHotUpdate({ file, server }) {
-      if (!normalize(file).startsWith(normalize(path.join(projectRoot, 'publication')))) return;
+      if (!normalize(file).startsWith(publicationPrefix)) return;
       const module = server.moduleGraph.getModuleById(publicProjection);
       if (module) {
         server.moduleGraph.invalidateModule(module);

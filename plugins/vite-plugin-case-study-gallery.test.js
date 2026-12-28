@@ -2,7 +2,7 @@
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { compileCaseStudyPublication } from '../publication/compile-case-studies.js';
 import { caseStudyThumbnailRegistry } from '../publication/case-study-derivatives.js';
 import { caseStudyImageSources } from '../tools/generate-case-study-display-images.js';
@@ -19,6 +19,12 @@ const THUMBNAIL = '/assets/case-studies/n8n-openai-data-extraction-e6fbcc7caa954
 const DISPLAY = '/assets/case-studies/case-study-display-b11f57c86cd2-3d31a82cd9be.webp';
 const SOURCE_SHA256 = 'b11f57c86cd2e19c810cc72df7925d1ac3a65c0aabfcdf29a7298f78c5b6dc82';
 const DISPLAY_SHA256 = '3d31a82cd9be1728715aee6dcbad56c026e00cdc32420c2073698cba9751dc13';
+
+const createMiddleware = () => {
+  const use = vi.fn();
+  publicationPlugin().configureServer({ middlewares: { use } });
+  return use.mock.calls[0][0];
+};
 
 describe('gallery asset delivery', () => {
   it('emits published originals and their bounded derivatives only once', () => {
@@ -41,10 +47,9 @@ describe('gallery asset delivery', () => {
   });
 
   it('allows published display requests but denies unpublished registered assets', () => {
-    let middleware;
-    publicationPlugin().configureServer({ middlewares: { use: (handler) => { middleware = handler; } } });
+    const middleware = createMiddleware();
     let allowed = false;
-    middleware({ url: DISPLAY }, {}, (error) => { if (error) throw error; allowed = true; });
+    middleware({ url: `${DISPLAY}?cache=%` }, {}, (error) => { if (error) throw error; allowed = true; });
     expect(allowed).toBe(true);
 
     const response = { end() {} };
@@ -52,6 +57,49 @@ describe('gallery asset delivery', () => {
     expect(response.statusCode).toBe(404);
     middleware({ url: '/assets/case-studies/case-study-display-deadbeefdead-deadbeefdead.webp' }, response, () => { throw new Error('Unpublished display derivative was allowed'); });
     expect(response.statusCode).toBe(404);
+  });
+
+  it.each([
+    '/assets/case-studies/%E0%A4%A',
+    '/assets/%252e%252e/public/assets/case-studies/football-tracking.mp4',
+    '/assets/case-studies/%00.mp4',
+    'http://localhost/public/assets/case-studies/football-tracking.mp4',
+  ])('returns 400 for malformed or ambiguous path %s', (url) => {
+    const response = { end: vi.fn() };
+    const next = vi.fn();
+    createMiddleware()({ url }, response, next);
+    expect(response.statusCode).toBe(400);
+    expect(response.end).toHaveBeenCalledOnce();
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    '/sitemap.xml',
+    '/assets/case-studies',
+    '/public/assets/case-studies',
+    `/public${DISPLAY}`,
+    '/@fs//workspace/public/assets/case-studies',
+    `/@fs//workspace/public${DISPLAY}`,
+    '/@fs/C:\\workspace\\public\\assets\\case-studies',
+    `/@fs/C:\\workspace\\public${DISPLAY.replaceAll('/', '\\')}`,
+    `/assets/%2e%2e/public${DISPLAY}`,
+  ])('returns 404 for blocked path %s', (url) => {
+    const response = { end: vi.fn() };
+    const next = vi.fn();
+    createMiddleware()({ url }, response, next);
+    expect(response.statusCode).toBe(404);
+    expect(response.end).toHaveBeenCalledOnce();
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('invalidates the public module only for files inside publication/', () => {
+    const module = {};
+    const moduleGraph = { getModuleById: vi.fn(() => module), invalidateModule: vi.fn() };
+    const plugin = publicationPlugin();
+    expect(plugin.handleHotUpdate({ file: 'publication-notes/review.js', server: { moduleGraph } })).toBeUndefined();
+    expect(moduleGraph.getModuleById).not.toHaveBeenCalled();
+    expect(plugin.handleHotUpdate({ file: 'publication/case-study-manifest.js', server: { moduleGraph } })).toEqual([module]);
+    expect(moduleGraph.invalidateModule).toHaveBeenCalledExactlyOnceWith(module);
   });
 
   it('rejects tampered source, thumbnail and display bytes', () => {
