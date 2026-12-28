@@ -83,18 +83,19 @@ and [commit-associated PRs](https://docs.github.com/en/rest/commits/commits#list
 
 ## CI execution
 
-Full CI runs for pull requests into `develop` or `main` and pushes to those
+CI runs for pull requests into `develop` or `main` and pushes to those
 integration/release branches. Feature-branch pushes do not start a second full
 pipeline; open a pull request to request remote verification. New commits cancel
 older runs for the same pull request. Pushes to `develop` and `main` use one
 concurrency group per commit, so no integration or release run is cancelled or
 dropped while pending.
 
-Lint, unit tests, secret scanning, the production build, contact lifecycle QA,
-reduced-motion QA, and fake telemetry QA run independently. Secret scanning
-checks only commits added by the pull request or push. Older history is outside
-that range. Contact lifecycle QA runs in five test-level shards by browser
-family (two Chromium and three WebKit).
+Path classification (`changes`) and secret scanning (`secret-scan`) always run.
+Secret scanning checks only commits added by the pull request or push. Older
+history is outside that range. When `changes` requests full CI, lint, unit
+tests, the production build, contact lifecycle QA, reduced-motion QA, and fake
+telemetry QA run in parallel. Contact lifecycle QA runs in five test-level
+shards by browser family (two Chromium and three WebKit).
 `npm run lint` is ESLint (flat config). `npm run verify` runs
 lint, unit tests, the production build, and `npm run qa:regressions` in that
 order; CI runs the same scripts as separate jobs.
@@ -129,8 +130,17 @@ required). This guards hosting behavior that Vite preview cannot establish; prod
 verification remains separate.
 
 The required `test-and-build` check aggregates every CI job. It runs even when
-dependencies fail and rejects failures, cancellations, skipped jobs, and missing
-results. Do not replace this gate with a check that merely starts the tests.
+dependencies fail and rejects failures, cancellations, missing results, and any
+unexpected skipped jobs. On pull requests targeting `develop` whose diff is
+strictly limited to documentation and agent config (`docs/**`, top-level `*.md`,
+`.agents/**`, `.claude/**`, `.kiro/**`, `.cursor/rules/**`), the `changes` job
+skips lint, unit tests, the build, and all QA suites. The gate still requires
+`changes` and `secret-scan` to succeed. The case-study generator reads
+`docs/templates/case-study.md`, so changes to that template always run full CI.
+JavaScript and TypeScript files, including tests, also run full CI even in
+the directories listed above. Both paths of a rename must qualify for the skip.
+Pushes to `develop` and `main` and pull requests targeting `main`
+always run the full suite. Do not replace this gate with a check that merely starts the tests.
 
 CI runs unit-test, passive, and contact workers at four (matching public `ubuntu-latest` 4-vCPU runners).
 Nested publication fixture test runners also cap file workers at two; the outer
