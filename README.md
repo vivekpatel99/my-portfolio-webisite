@@ -37,7 +37,7 @@ Change `HOURLY_RATE_EUR` in `src/config/pricing.js`. The hero, service offers, s
 | `npm run convex:dev` | Start Convex local/dev workflow. |
 | `npm run convex:smoke` | Submit a marked smoke-test lead to `VITE_CONVEX_URL`. This can trigger email if Resend is configured. |
 
-There is no lint script currently, even though ESLint packages are installed.
+`npm run lint` runs ESLint across the repository using `eslint.config.js`, and CI enforces it.
 
 ## Application Shape
 
@@ -95,17 +95,15 @@ Important frontend files:
 | `src/lib/sentryTelemetry.js` | Production-only Sentry init and capture helpers. |
 | `src/lib/convexClient.js` | Convex URL validation and client creation. |
 
-There are a few legacy or currently-unused frontend files, including `src/pages/CookiePolicy.jsx`, `src/pages/PrivacyPolicy.jsx`, `src/components/WelcomeMessage.jsx`, `src/components/CallToAction.jsx`, and `src/components/ErrorButton.jsx`.
-
 ## Styling And UI
 
 Styling is Tailwind-first:
 
-- `src/index.css` defines base CSS variables, dark theme defaults, scroll offsets, custom cursor behavior, reduced-motion behavior, scrollbar helpers, and text-gradient utilities.
-- `tailwind.config.js` extends theme tokens, including `accent.purple` (`#9372FF`), CSS-variable colors, border radii, and accordion animations.
+- `src/index.css` defines base CSS variables, dark theme defaults, scroll offsets, custom cursor behavior, and reduced-motion behavior.
+- `tailwind.config.js` extends theme tokens, including `accent.purple` (`#7C3AED`), CSS-variable colors, and border radii.
 - `postcss.config.js` wires Tailwind and Autoprefixer.
 
-Reusable UI primitives live in `src/components/ui/`. They are shadcn-style local wrappers around Radix UI, CVA, and Tailwind utilities. Use these first for buttons, inputs, textarea, select, checkbox, collapsible, toast, and toaster behavior.
+Reusable UI primitives live in `src/components/ui/`. They are shadcn-style local wrappers around Radix UI, CVA, and Tailwind utilities. Use these first for buttons, checkbox, collapsible, toast, and toaster behavior.
 
 `src/lib/utils.js` exposes the `cn()` helper for `clsx` + `tailwind-merge`.
 
@@ -253,7 +251,7 @@ lifecycle; backend validation and email delivery remain separate checks.
 
 CI runs its preview-only suite with `QA_ARTIFACT_SAFE_MODE=1`. It reconstructs and retains only `qa-artifacts/summary.json` and `qa-artifacts/failure-results.json` for seven days. Those documents contain fixed suite/project labels, result-count enums, bounded source lines, test ordinals, one-based attempt/retry indices, and capped durations. The sanitizer rejects any other staged file before the upload action runs.
 
-Native screenshots, videos, storage state, Playwright trace archives, raw JSON reports, raw logs, and `error-context.md` files are intentionally excluded from retention because they cannot be proved redacted. Safe mode disables Playwright's configured screenshot, trace, video, and storage-state capture; runner-created raw files can still exist in the job workspace but are never upload candidates. Run `npm run qa:artifacts:verify` to reconstruct and inspect the synthetic hostile failure fixture locally. The CI scope uses synthetic invalid/non-deliverable test data only: it does not submit a valid contact request, visit production, deploy, or retain valid contact data, credentials, secrets, environment files, or repository source.
+Native screenshots, videos, storage state, Playwright trace archives, raw JSON reports, raw logs, and `error-context.md` files are intentionally excluded from retention because they cannot be proved redacted. Safe mode disables Playwright's configured screenshot, trace, video, and storage-state capture; runner-created raw files can still exist in the job workspace but are never upload candidates. Run `npx vitest run tools/sanitize-playwright-artifacts.test.js` to reconstruct and inspect the synthetic hostile failure fixture locally. The CI scope uses synthetic invalid/non-deliverable test data only: it does not submit a valid contact request, visit production, deploy, or retain valid contact data, credentials, secrets, environment files, or repository source.
 
 See `docs/PRODUCTION_TEST_PLAN.md` before running production-impacting checks.
 

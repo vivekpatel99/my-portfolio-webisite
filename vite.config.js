@@ -309,13 +309,5 @@ export default defineConfig({
 	build: {
 		minify: 'terser',
 		copyPublicDir: false,
-		rollupOptions: {
-			external: [
-				'@babel/parser',
-				'@babel/traverse',
-				'@babel/generator',
-				'@babel/types'
-			]
-		}
 	},
 });

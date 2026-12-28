@@ -11,7 +11,7 @@ Failed discarded experiments already tried under that premise: frame-coalescing,
 
 ## Matched probe (Prove-It-Works)
 
-Same harness as `tools/measure-cursor-performance.mjs`: Chromium, 1350×940, 4× CPU, seeded necessary-only consent, home scrolled to 1200px, 241 paced moves targeting a 2s window, three fresh-context runs per motion mode against the production `dist/` preview.
+Same harness as `tools/measure-cursor-performance.mjs` (removed in #415; recover it from Git history if needed): Chromium, 1350×940, 4× CPU, seeded necessary-only consent, home scrolled to 1200px, 241 paced moves targeting a 2s window, three fresh-context runs per motion mode against the production `dist/` preview.
 
 ### Verbatim measure runs on this box (develop `a0622e6`)
 
@@ -43,11 +43,7 @@ The measure script exit gate (`commits !== 0 || taskMs > 200` for normal motion)
 
 ## Build the Lever — census
 
-Rerunnable attribution script: `tools/census-cursor-taskduration.mjs`.
-
-```bash
-QA_PREVIEW_URL=http://127.0.0.1:PORT node tools/census-cursor-taskduration.mjs docs/qa/assets/issue-254-cursor-taskduration-census.json
-```
+The census came from `tools/census-cursor-taskduration.mjs`, a one-off attribution script. #415 removed it; recover it from Git history if needed.
 
 Raw census: [issue-254-cursor-taskduration-census.json](assets/issue-254-cursor-taskduration-census.json).
 
@@ -87,7 +83,7 @@ Revise leftover acceptance to:
 - **Document the measured TaskDuration residual** (median, range, reduced-motion control, and motion-mode Δ (whole-page) **only when `comparativeValid`**), and
 - **Owner feel** for the spring cursor (side-by-side / physical mouse) as the remaining product gate.
 
-Keep `tools/measure-cursor-performance.mjs`’s 200ms exit check until product acceptance is explicitly revised; treat current nonzero exit as documenting the residual, not as a mandate for another spring experiment.
+The recommendation at the time was to keep `tools/measure-cursor-performance.mjs`’s 200ms exit check until product acceptance was explicitly revised, and to treat its nonzero exit as documenting the residual, not as a mandate for another spring experiment. #415 later removed the script.
 
 ## Q1 / Q4 spot-check (this session)
 

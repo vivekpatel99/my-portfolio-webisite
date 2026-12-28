@@ -1,16 +1,10 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { test, expect } from './qa-test.js';
 import { chooseBudget, expectBudget } from './qa-budget.js';
 import { BUDGET_OPTIONS, BUDGET_LABELS } from '../../src/lib/budgetOptions.js';
 
-test.beforeEach(async ({ page, browser }, testInfo) => {
+test.beforeEach(async ({ page }, testInfo) => {
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))
     .toBe(testInfo.project.name.endsWith('-reduce'));
-  if (process.env.QA_BUDGET_SCREENSHOT_DIR) {
-    fs.mkdirSync(process.env.QA_BUDGET_SCREENSHOT_DIR, { recursive: true });
-    fs.writeFileSync(path.join(process.env.QA_BUDGET_SCREENSHOT_DIR, `${testInfo.project.name}-environment.json`), JSON.stringify({ project: testInfo.project.name, browser: browser.version(), viewport: page.viewportSize(), reducedMotion: testInfo.project.use.contextOptions?.reducedMotion ?? 'no-preference' }, null, 2));
-  }
   await page.addInitScript(() => {
     localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
     window.__budgetSubmitCount = 0;
@@ -110,7 +104,7 @@ test('budget dropdown commits exact values with keyboard, restores focus, and pe
   await expect(trigger).toHaveAttribute('aria-invalid', 'false');
 });
 
-test('budget menu keeps selected and focused options legible within narrow and scrolling viewports', async ({ page, hasTouch }, testInfo) => {
+test('budget menu keeps selected and focused options legible within narrow and scrolling viewports', async ({ page, hasTouch }) => {
   const trigger = page.locator('#budget');
   const menu = page.getByRole('listbox');
   await chooseBudget(page, '€5k-€10k', { touch: hasTouch });
@@ -136,10 +130,6 @@ test('budget menu keeps selected and focused options legible within narrow and s
   expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  if (process.env.QA_BUDGET_SCREENSHOT_DIR) {
-    fs.mkdirSync(process.env.QA_BUDGET_SCREENSHOT_DIR, { recursive: true });
-    await page.screenshot({ path: path.join(process.env.QA_BUDGET_SCREENSHOT_DIR, `${testInfo.project.name}-open.png`) });
-  }
   const last = menu.getByRole('option', { name: '€25,000+', exact: true });
   if (hasTouch) await last.tap();
   else await last.click();
@@ -194,7 +184,7 @@ test('budget menu keeps selected and focused options legible within narrow and s
   await expect(trigger).not.toBeFocused();
 });
 
-test('budget retains a checkmark and focus outlines in forced colors and reduced motion', async ({ page, browserName, hasTouch }, testInfo) => {
+test('budget retains a checkmark and focus outlines in forced colors and reduced motion', async ({ page, browserName, hasTouch }) => {
   test.skip(browserName !== 'chromium', 'WebKit does not emulate forced colors');
   await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
   await chooseBudget(page, '€5k-€10k', { touch: hasTouch });
@@ -217,9 +207,6 @@ test('budget retains a checkmark and focus outlines in forced colors and reduced
     return { foreground: style.color, background: style.backgroundColor };
   });
   expect(colors.foreground).not.toBe(colors.background);
-  if (process.env.QA_BUDGET_SCREENSHOT_DIR) {
-    await page.screenshot({ path: path.join(process.env.QA_BUDGET_SCREENSHOT_DIR, `${testInfo.project.name}-forced-colors.png`) });
-  }
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
 });

@@ -76,10 +76,10 @@ The desktop image shows a checkmark on the selected row and a separate outline o
 Point the standalone dropdown suite at an isolated loopback production preview:
 
 ```sh
-QA_BUDGET_BASE_URL=http://127.0.0.1:4278 npx playwright test -c tests/qa/qa-budget.config.js
+QA_BUDGET_BASE_URL=http://127.0.0.1:4278 npm run qa:budget
 ```
 
-Its default output directory is temporary and outside the repository. Set `QA_BUDGET_OUTPUT_DIR` to retain a report and `QA_BUDGET_SCREENSHOT_DIR` to capture synthetic screenshots. The spec also runs in local passive CI projects for Chromium and WebKit, with no raw captures in safe artifact mode.
+Its default output directory is temporary and outside the repository. Set `QA_BUDGET_OUTPUT_DIR` to retain a report. The spec also runs in local passive CI projects for Chromium and WebKit, with no raw captures in safe artifact mode.
 
 Run the existing field-state suite with `QA_COLOR_SCHEME_BASE_URL` and an external `QA_COLOR_SCHEME_OUTPUT_DIR`, filtering for `contact controls`. Run the synthetic lifecycle suite with `QA_CONTACT_LIFECYCLE_PORT` and an external `QA_CONTACT_LIFECYCLE_ARTIFACT_DIR`.
 

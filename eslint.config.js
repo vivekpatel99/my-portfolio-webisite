@@ -89,7 +89,6 @@ export default [
       'plugins/utils/**/*.js',
       'plugins/visual-editor/visual-editor-config.js',
       '*.config.js',
-      'playwright.config.js',
       'eslint.config.js',
     ],
     languageOptions: {

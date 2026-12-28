@@ -1,7 +1,3 @@
-export const BASE_URLS = {
-  hostingerCdn: 'https://horizons-cdn.hostinger.com/6c79ee82-b048-4e51-aa3e-90c95281746e',
-};
-
 export const socialLinks = {
   github: 'https://github.com/vivekpatel99',
   linkedin: 'https://www.linkedin.com/in/vivek-patel99/',
@@ -33,7 +29,6 @@ export const profileImages = {
   // excess over 4:3 lets bottom + 5px positioning retain fixed CSS headroom.
   aboutPortrait: '/assets/images/vivek-about-800w-77ce8032d2e7.webp',
   aboutPortraitSrcSet: '/assets/images/vivek-about-400w-e9c1fa10c8ee.webp 400w, /assets/images/vivek-about-800w-77ce8032d2e7.webp 800w, /assets/images/vivek-about-1200w-d5b1ad36e4d4.webp 1200w',
-  teamCollaboration: `${BASE_URLS.hostingerCdn}/michael-t-rxri-ho62y4-unsplash-2-tvxRc.jpg`,
 };
 
 export const assetsLinks = {

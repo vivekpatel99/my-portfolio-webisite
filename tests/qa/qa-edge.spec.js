@@ -57,13 +57,6 @@ test('manage consent reopens banner from footer', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Accept/i })).toBeVisible();
 });
 
-test.skip('TODO: accepting analytics consent should load Google Analytics when a measurement ID is configured', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: /Accept/i }).click({ timeout: 5000 });
-  const gtagLoaded = await page.evaluate(() => typeof window.gtag !== 'undefined');
-  expect(gtagLoaded).toBe(true);
-});
-
 const blockedConsentChoices = [
   { label: 'Reject', analytics: false, choose: (page) => page.getByRole('button', { name: 'Reject', exact: true }).click() },
   {
