@@ -37,7 +37,9 @@ async function expectBackgroundReleased(page) {
   }
 }
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
+  expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))
+    .toBe(testInfo.project.name.endsWith('-reduce'));
   await page.addInitScript(() => {
     localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
   });

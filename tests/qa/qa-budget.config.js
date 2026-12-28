@@ -27,7 +27,7 @@ export default defineConfig({
           browserName,
           viewport: { width, height: width === 1440 ? 900 : 844 },
           hasTouch: width < 1440,
-          reducedMotion,
+          contextOptions: { reducedMotion },
         },
       })),
     ),

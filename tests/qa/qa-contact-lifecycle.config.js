@@ -34,7 +34,7 @@ export default defineConfig({
             : 'Desktop Chrome'],
           browserName,
           viewport: { width, height: 800 },
-          reducedMotion,
+          contextOptions: { reducedMotion },
         },
       })),
     ),

@@ -16,7 +16,7 @@ test.describe('live contact submission', () => {
       .getByLabel('Project Description *')
       .fill(`Automated live QA smoke at ${ts}. Please ignore. Marker: QA_LIVE_CONTACT_SUBMIT.`);
 
-    await page.getByRole('button', { name: /Request a Project Estimate/i }).click();
+    await page.getByRole('button', { name: 'Send project request', exact: true }).click();
 
     await expect(page.getByText('Request received')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByLabel('Full Name *')).toHaveValue('');
