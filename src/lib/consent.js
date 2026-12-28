@@ -12,10 +12,16 @@ let analyticsConsentRevision = 0;
 // when consent is granted again before the request finishes.
 export const readAnalyticsConsentRevision = () => analyticsConsentRevision;
 
+function handleConsentStorageChange(event) {
+  if (event.key === null || event.key === COOKIE_CONSENT_KEY) refreshCookieConsentFromStorage();
+}
+
 // A storage change from another tab supersedes a choice retained after a
 // failed local write. Subsequent reads must observe that tab's stored choice.
 export function refreshCookieConsentFromStorage() {
+  if (!unpersistedPreferences) return;
   unpersistedPreferences = null;
+  window.removeEventListener('storage', handleConsentStorageChange, true);
 }
 
 function normalizePreferences(preferences) {
@@ -60,8 +66,11 @@ export function saveCookieConsentPreferences(preferences) {
 
   try {
     window.localStorage.setItem(COOKIE_CONSENT_KEY, JSON.stringify(safePreferences));
-    unpersistedPreferences = null;
+    refreshCookieConsentFromStorage();
   } catch {
+    // Listen only while a choice is retained. Capture runs before every reader's
+    // bubble-phase listener, including those registered earlier.
+    if (!unpersistedPreferences) window.addEventListener('storage', handleConsentStorageChange, true);
     unpersistedPreferences = safePreferences;
   }
 

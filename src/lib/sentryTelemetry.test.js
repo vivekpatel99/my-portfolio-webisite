@@ -138,6 +138,34 @@ describe('deferred Sentry SDK', () => {
     expect(sdk.captureException).toHaveBeenCalledWith(unrelatedError, { source: 'background-task' });
   });
 
+  it('drops breadcrumbs whose sensitive region is reachable only through a parent or currentTarget', async () => {
+    const telemetry = await import('./sentryTelemetry');
+    const pending = telemetry.initializeSentryTelemetry();
+    release();
+    await pending;
+    const { beforeBreadcrumb } = sdk.init.mock.calls[0][0];
+    const breadcrumb = { category: 'ui.click' };
+    const region = { closest: (selector) => (selector === SENSITIVE_TELEMETRY_SELECTOR ? region : null) };
+    const publicElement = { matches: () => false, closest: () => null };
+    const detachedText = { nodeType: 3, parentElement: null, parentNode: null };
+    const throwing = (...names) => Object.defineProperties({}, Object.fromEntries(
+      names.map((name) => [name, { get() { throw new Error(`blocked ${name}`); } }]),
+    ));
+
+    // Text in a region, and an SVG descendant whose parentElement is unavailable.
+    expect(beforeBreadcrumb(breadcrumb, { event: { target: { nodeType: 3, parentElement: region } } })).toBeNull();
+    expect(beforeBreadcrumb(breadcrumb, { event: { target: { nodeType: 1, parentNode: region } } })).toBeNull();
+    // Wrapped and direct hints both keep currentTarget.
+    expect(beforeBreadcrumb(breadcrumb, { event: { target: detachedText, currentTarget: region } })).toBeNull();
+    expect(beforeBreadcrumb(breadcrumb, { target: detachedText, currentTarget: region })).toBeNull();
+    expect(beforeBreadcrumb(breadcrumb, { event: Object.assign(throwing('target'), { currentTarget: region }) })).toBeNull();
+    expect(beforeBreadcrumb(breadcrumb, Object.assign(throwing('event'), { currentTarget: region }))).toBeNull();
+    // Unresolvable and public sources neither throw nor drop.
+    expect(beforeBreadcrumb(breadcrumb, throwing('event', 'target', 'currentTarget'))).toBe(breadcrumb);
+    expect(beforeBreadcrumb(breadcrumb, { event: { target: detachedText, currentTarget: publicElement } })).toBe(breadcrumb);
+    expect(beforeBreadcrumb(breadcrumb, undefined)).toBe(breadcrumb);
+  });
+
   it('does not initialize if consent is revoked during the download, and can retry on consent', async () => {
     const telemetry = await import('./sentryTelemetry');
     const pending = telemetry.initializeSentryTelemetry();
