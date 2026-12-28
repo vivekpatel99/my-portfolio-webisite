@@ -178,12 +178,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     }
   }
 
-  const sitemapPath = [
-    path.join(process.cwd(), 'dist/sitemap.xml'),
-    path.join(process.cwd(), 'public/sitemap.xml'),
-  ].find((candidate) => existsSync(candidate));
+  const sitemapPath = path.join(process.cwd(), 'dist/sitemap.xml');
 
-  if (sitemapPath) {
+  if (existsSync(sitemapPath)) {
     const sitemap = readFileSync(sitemapPath, 'utf8');
     for (const { canonical } of expectedRoutes) {
       if (!sitemap.includes(`<loc>${canonical}</loc>`)) {
@@ -195,7 +192,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       }
     }
   } else {
-    findings.push({ issue: 'Missing sitemap.xml in dist/ or public/', severity: 'P3', ref: 'tools/generate-sitemap.js' });
+    findings.push({ issue: 'Missing dist/sitemap.xml (run npm run build first)', severity: 'P3', ref: 'tools/generate-sitemap.js' });
   }
 
   const indexHtml = replacePricingTokens(readFileSync(path.join(process.cwd(), 'index.html'), 'utf8'));

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { compileCaseStudyPublication } from '../publication/compile-case-studies.js';
 import { caseStudyThumbnailRegistry } from '../publication/case-study-derivatives.js';
+import { stagedCaseStudyPublication } from '../publication/staged-case-study-publication.js';
 import { caseStudyImageSources } from '../tools/generate-case-study-display-images.js';
 import publicationPlugin, {
   assertCaseStudyBinding,
@@ -41,7 +42,7 @@ describe('gallery asset delivery', () => {
     expect(emitted.filter((fileName) => fileName.startsWith('assets/case-studies/case-study-display-')).sort())
       .toEqual([...expectedDisplays].sort());
     expect(emitted).not.toContain('assets/case-studies/planning-graph.webp');
-    expect(emitted).not.toContain('assets/case-studies/browser-search-to-spreadsheet-9ec23dd3d88e872e69136f02c3e8dcf5f4fa16f853591f7bff1417780711534c-thumb-4e197d56ac0d.jpg');
+    expect(emitted).not.toContain('assets/case-studies/n8n-excel-to-json-thumb-7d0eae27bff6.jpg');
     expect(emitted).not.toContain('assets/case-studies/football-tracking.mp4');
     expect(new Set(emitted).size).toBe(emitted.length);
   });
@@ -53,7 +54,7 @@ describe('gallery asset delivery', () => {
     expect(allowed).toBe(true);
 
     const response = { end() {} };
-    middleware({ url: '/assets/case-studies/browser-search-to-spreadsheet-9ec23dd3d88e872e69136f02c3e8dcf5f4fa16f853591f7bff1417780711534c-thumb-4e197d56ac0d.jpg' }, response, () => { throw new Error('Unpublished thumbnail was allowed'); });
+    middleware({ url: '/assets/case-studies/n8n-excel-to-json-thumb-7d0eae27bff6.jpg' }, response, () => { throw new Error('Unpublished thumbnail was allowed'); });
     expect(response.statusCode).toBe(404);
     middleware({ url: '/assets/case-studies/case-study-display-deadbeefdead-deadbeefdead.webp' }, response, () => { throw new Error('Unpublished display derivative was allowed'); });
     expect(response.statusCode).toBe(404);
@@ -100,6 +101,16 @@ describe('gallery asset delivery', () => {
     expect(moduleGraph.getModuleById).not.toHaveBeenCalled();
     expect(plugin.handleHotUpdate({ file: 'publication/case-study-manifest.js', server: { moduleGraph } })).toEqual([module]);
     expect(moduleGraph.invalidateModule).toHaveBeenCalledExactlyOnceWith(module);
+  });
+
+  it('binds every registered derivative to committed files and requires displays for published images', () => {
+    // Use publication membership, not entry.display, so a missing required display cannot excuse itself.
+    const publishedRasterPaths = new Set(Object.keys(stagedCaseStudyPublication.assets)
+      .filter((sourcePath) => /\.(?:avif|jpe?g|png|webp)$/i.test(sourcePath)));
+    expect(publishedRasterPaths.size).toBeGreaterThan(0);
+    for (const sourcePath of Object.keys(caseStudyThumbnailRegistry)) {
+      expect(() => assertCaseStudyBinding('public', sourcePath, { requireDisplay: publishedRasterPaths.has(sourcePath) }), sourcePath).not.toThrow();
+    }
   });
 
   it('rejects tampered source, thumbnail and display bytes', () => {

@@ -658,7 +658,6 @@ describe('case-study publication boundary', () => {
     const directory = buildFixture(onTestFinished);
     const manifestPath = path.join(directory, 'publication/case-study-manifest.js');
     const trackedHtaccess = readFileSync(path.join(directory, 'public/.htaccess'));
-    const trackedSitemap = readFileSync(path.join(directory, 'public/sitemap.xml'));
     writeFileSync(path.join(directory, 'public/assets/case-studies/private-sentinel.webp'), 'PRIVATE_SENTINEL_ASSET');
     writeFileSync(manifestPath, `${readFileSync(manifestPath, 'utf8')}\n${fixtureManifestSetup}\ncaseStudyPublicationManifest.records.push({ id: 'private-sentinel', slug: 'private-sentinel', status: 'draft' });\n`);
     await runPublicationBuild(directory);
@@ -691,7 +690,7 @@ describe('case-study publication boundary', () => {
     expect(existsSync(path.join(dist, 'assets/case-studies/fixture-approved.webp'))).toBe(false);
     expect(existsSync(initialEntry)).toBe(false);
     expect(readFileSync(path.join(directory, 'public/.htaccess'))).toEqual(trackedHtaccess);
-    expect(readFileSync(path.join(directory, 'public/sitemap.xml'))).toEqual(trackedSitemap);
+    expect(existsSync(path.join(directory, 'public/sitemap.xml'))).toBe(false);
 
     expect(readFileSync(path.join(dist, '.htaccess'), 'utf8')).toContain('RewriteRule ^project/ - [R=404,L]');
     expect(readFileSync(path.join(dist, 'sitemap.xml'), 'utf8')).not.toContain('/project/');
