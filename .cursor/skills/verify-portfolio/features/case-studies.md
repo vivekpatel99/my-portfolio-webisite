@@ -24,5 +24,5 @@ Preconditions:
 
 ## Gotchas
 
-- Needs `axe-core` at `node_modules/axe-core/axe.min.js` (the config sets `QA_AXE_PATH`).
+- Needs `axe-core` at `node_modules/axe-core/axe.min.js` (override with `QA_AXE_PATH`).
 - The home portrait chips are covered by the same suite, not by an `aria-hidden` attribute on the text node.

@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,11 +16,12 @@ const overrideBaseURL = process.env.QA_MOTION_BASE_URL;
 const port = Number(process.env.QA_MOTION_PORT || 4267);
 const baseURL = overrideBaseURL || `http://127.0.0.1:${port}`;
 
-// Workers reload this config and inherit the runner environment, so the
-// directory is created once and pinned for them.
+// Workers reload this config and inherit the runner environment, so the path is
+// chosen once and pinned for them. The build and Playwright create it on demand,
+// which keeps --list free of leftovers.
 if (!process.env.QA_MOTION_OUTPUT_DIR) {
-  process.env.QA_MOTION_OUTPUT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'horizons-qa-motion-'));
-  console.log(`Motion QA output: ${process.env.QA_MOTION_OUTPUT_DIR}`);
+  process.env.QA_MOTION_OUTPUT_DIR = path.join(os.tmpdir(), `horizons-qa-motion-${process.pid}-${randomUUID()}`);
+  if (!process.argv.includes('--list')) console.log(`Motion QA output: ${process.env.QA_MOTION_OUTPUT_DIR}`);
 }
 const outputDir = process.env.QA_MOTION_OUTPUT_DIR;
 const distDir = path.join(outputDir, 'dist');

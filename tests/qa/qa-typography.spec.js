@@ -1,13 +1,5 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import sharp from 'sharp';
 import { test, expect } from './qa-test.js';
 
-const phase = process.env.QA_TYPOGRAPHY_PHASE || 'after';
-if (!['before', 'after'].includes(phase)) {
-  throw new Error('QA_TYPOGRAPHY_PHASE must be before or after.');
-}
-const outputDir = process.env.QA_TYPOGRAPHY_OUTPUT_DIR;
 const articleRoute = '/project/ai-invoice-processing-automation/';
 const routes = ['/', articleRoute, '/case-studies/', '/contact/', '/legal/', '/data-policy/'];
 
@@ -31,24 +23,14 @@ function measureTypography() {
   };
   const measurements = (selector) => [...document.querySelectorAll(selector)].map((element) => {
     const lineTexts = lines(element);
-    const style = getComputedStyle(element);
     return {
       text: element.textContent.trim(),
-      width: element.getBoundingClientRect().width,
-      fontSize: parseFloat(style.fontSize),
-      fontFamily: style.fontFamily,
-      color: style.color,
+      fontSize: parseFloat(getComputedStyle(element).fontSize),
       lines: lineTexts,
       average: lineTexts.reduce((total, text) => total + text.length, 0) / lineTexts.length,
     };
   });
-  const geometry = (selector) => [...document.querySelectorAll(selector)].map((element) => {
-    const { x, width, height } = element.getBoundingClientRect();
-    return { selector, x, width, height };
-  });
   return {
-    route: location.pathname,
-    width: innerWidth,
     overflow: document.documentElement.scrollWidth > innerWidth,
     paragraphs: measurements('.case-study-sections p, #cta .body'),
     summary: measurements('.case-study-summary'),
@@ -56,7 +38,6 @@ function measureTypography() {
     headings: measurements('h1, h2, h3').filter(({ text }) => text.split(/\s+/).length > 1),
     punctuation: document.body.innerText.match(/.{0,30}(?:"|\.{3}).{0,30}/g) || [],
     placeholder: document.querySelector('textarea')?.placeholder,
-    geometry: ['header', '.case-study-article', '.case-gallery-stage', '#cta', '#cta .body', '#cta .actions', '.case-study-sections'].flatMap(geometry),
   };
 }
 
@@ -87,41 +68,24 @@ for (const route of routes) {
       })).toBe(0);
     }
     const measured = await page.evaluate(measureTypography);
-    const key = `${testInfo.project.name}-${route === '/' ? 'home' : route.split('/').filter(Boolean).join('-')}`;
-    const directory = path.join(outputDir, phase);
-    await fs.mkdir(directory, { recursive: true });
-    await fs.writeFile(path.join(directory, `${key}.json`), JSON.stringify(measured, null, 2));
-    if ([390, 1440].includes(width) && testInfo.project.use.reducedMotion === 'no-preference' && ['/', articleRoute].includes(route)) {
-      const target = page.locator(route === '/' ? '#cta' : '.case-study-sections');
-      const captureStyle = await page.addStyleTag({ content: 'header { visibility: hidden !important; }' });
-      const bounds = await target.evaluate((element) => {
-        const rect = element.getBoundingClientRect();
-        return { left: Math.floor(rect.left + scrollX), top: Math.floor(rect.top + scrollY), width: Math.ceil(rect.width), height: Math.ceil(rect.height) };
-      });
-      const screenshot = await page.screenshot({ fullPage: true, animations: 'disabled' });
-      await sharp(screenshot).extract(bounds).png().toFile(path.join(directory, `${key}.png`));
-      await captureStyle.evaluate((element) => element.remove());
-    }
     expect(measured.overflow).toBe(false);
-    if (phase === 'after') {
-      if (width >= 1024) {
-        for (const paragraph of measured.paragraphs.filter(({ lines }) => lines.length > 1)) {
-          expect(paragraph.average, paragraph.text).toBeLessThanOrEqual(75);
-        }
-        if (route === articleRoute) {
-          expect(measured.paragraphs[0].fontSize).toBeGreaterThanOrEqual(measured.summary[0].fontSize);
-        }
+    if (width >= 1024) {
+      for (const paragraph of measured.paragraphs.filter(({ lines }) => lines.length > 1)) {
+        expect(paragraph.average, paragraph.text).toBeLessThanOrEqual(75);
       }
-      for (const rate of measured.rates) expect(rate.lines, rate.text).toHaveLength(1);
-      if ([390, 1440].includes(width)) {
-        for (const heading of measured.headings.filter(({ lines }) => lines.length > 1)) {
-          expect(heading.lines.at(-1).split(/\s+/).length, heading.text).toBeGreaterThan(1);
-        }
+      if (route === articleRoute) {
+        expect(measured.paragraphs[0].fontSize).toBeGreaterThanOrEqual(measured.summary[0].fontSize);
       }
-      if (['/', '/contact/', '/legal/', '/data-policy/'].includes(route)) {
-        expect(measured.punctuation).toEqual([]);
-        if (measured.placeholder) expect(measured.placeholder).not.toMatch(/"|\.{3}/);
+    }
+    for (const rate of measured.rates) expect(rate.lines, rate.text).toHaveLength(1);
+    if ([390, 1440].includes(width)) {
+      for (const heading of measured.headings.filter(({ lines }) => lines.length > 1)) {
+        expect(heading.lines.at(-1).split(/\s+/).length, heading.text).toBeGreaterThan(1);
       }
+    }
+    if (['/', '/contact/', '/legal/', '/data-policy/'].includes(route)) {
+      expect(measured.punctuation).toEqual([]);
+      if (measured.placeholder) expect(measured.placeholder).not.toMatch(/"|\.{3}/);
     }
     if (route === '/' && [390, 1440].includes(width)) {
       const estimate = page.locator('#cta a[href="/contact/"]');
