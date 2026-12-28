@@ -57,8 +57,11 @@ describe('Home page structure (#176 proof fold)', () => {
   });
 
   it('renders Portfolio section immediately after Hero', () => {
-    renderHome();
-    expect(screen.getByTestId('portfolio-mock')).toBeTruthy();
+    const { container } = renderHome();
+    const sections = Array.from(container.querySelectorAll('[data-testid]'), (el) => el.getAttribute('data-testid'));
+    const heroIndex = sections.indexOf('hero-mock');
+    expect(heroIndex).toBeGreaterThanOrEqual(0);
+    expect(sections[heroIndex + 1]).toBe('portfolio-mock');
   });
 
   it('renders Services section', () => {

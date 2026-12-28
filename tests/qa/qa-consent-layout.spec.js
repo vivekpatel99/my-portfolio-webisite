@@ -1,8 +1,8 @@
 import { test, expect } from './qa-test.js';
 
 const key = 'cookie_consent_preferences';
-const probeOnly = process.env.QA_CONSENT_PROBE === '1';
 const dialog = (page) => page.getByRole('dialog', { name: /we value your privacy/i });
+const saveButton = (page) => dialog(page).getByRole('button', { name: 'Save Preferences', exact: true });
 const settle = (page) => page.waitForTimeout(350);
 const readAnchor = (page) => page.locator('main p').first().evaluate((el) => ({
   top: el.getBoundingClientRect().top,
@@ -24,16 +24,15 @@ for (const width of [390, 1280]) {
       await page.goto('/');
       await page.locator('main p').first().waitFor();
       await page.evaluate(() => window.scrollTo({ top: 50, behavior: 'instant' }));
-      if (!probeOnly) await expect(dialog(page)).toBeHidden();
+      await expect(dialog(page)).toBeHidden();
       const before = await readAnchor(page);
       await dialog(page).waitFor();
       await page.waitForTimeout(1700);
       const after = await readAnchor(page);
       await attach(testInfo, 'shallow-arrival', { before, after });
-      if (!probeOnly) {
-        expect(before.y).toBe(50);
-        expect(Math.abs(after.top - before.top), JSON.stringify({ before, after })).toBeLessThanOrEqual(2);
-      }
+      expect(before.y).toBe(50);
+      expect(after.spacerHeight).toBeGreaterThan(0);
+      expect(Math.abs(after.top - before.top), JSON.stringify({ before, after })).toBeLessThanOrEqual(2);
     });
 
     test(`shallow consent changes and top clamp ${width} ${motion}`, async ({ page }, testInfo) => {
@@ -58,10 +57,14 @@ for (const width of [390, 1280]) {
           const expectedY = before.y > 0 ? Math.max(0, before.y + delta) : 0;
           const expectedTop = before.top + delta - (expectedY - before.y);
           states.push({ depth, action, before, after, expectedY, expectedTop });
-          if (!probeOnly) {
-            expect(Math.abs(after.y - expectedY), JSON.stringify(states)).toBeLessThanOrEqual(2);
-            expect(Math.abs(after.top - expectedTop), JSON.stringify(states)).toBeLessThanOrEqual(2);
-          }
+          // A no-op control would leave the geometry checks below trivially true.
+          await expect(dialog(page)).toBeVisible({ visible: action !== 'reject' });
+          await expect(saveButton(page)).toBeVisible({ visible: action === 'options' });
+          if (action === 'options') expect(delta, JSON.stringify(states)).toBeGreaterThan(0);
+          else expect(delta, JSON.stringify(states)).toBeLessThan(0);
+          if (action === 'reject') expect(after.spacerHeight).toBe(0);
+          expect(Math.abs(after.y - expectedY), JSON.stringify(states)).toBeLessThanOrEqual(2);
+          expect(Math.abs(after.top - expectedTop), JSON.stringify(states)).toBeLessThanOrEqual(2);
         }
       }
       await attach(testInfo, 'shallow-changes', states);
@@ -89,11 +92,9 @@ for (const route of ['/', '/contact/', '/case-studies/', '/project/ai-invoice-pr
             overflow: document.documentElement.scrollWidth > innerWidth };
         });
         measurements.push({ width, ...geometry });
-        if (!probeOnly) {
-          expect(geometry.bannerTop).toBe(geometry.headerBottom);
-          expect(geometry.mainTop).toBeGreaterThanOrEqual(geometry.bannerBottom);
-          expect(geometry.overflow).toBe(false);
-        }
+        expect(geometry.bannerTop).toBe(geometry.headerBottom);
+        expect(geometry.mainTop).toBeGreaterThanOrEqual(geometry.bannerBottom);
+        expect(geometry.overflow).toBe(false);
       }
       await attach(testInfo, 'geometry', measurements);
     });
@@ -125,7 +126,7 @@ for (const route of ['/', '/contact/']) {
           states.push({ state: action, ...await read() });
         }
         await attach(testInfo, 'anchors', states);
-        if (!probeOnly) for (const state of states) expect(Math.abs(state.top - states[0].top), JSON.stringify(states)).toBeLessThanOrEqual(2);
+        for (const state of states) expect(Math.abs(state.top - states[0].top), JSON.stringify(states)).toBeLessThanOrEqual(2);
       });
     }
   }
@@ -158,6 +159,10 @@ for (const route of ['/', '/case-studies/', '/contact/']) {
           await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 200000, uploadThroughput: 93750, connectionType: 'cellular4g' });
           await page.goto(`${testInfo.project.use.baseURL || process.env.QA_CONSENT_BASE_URL || 'http://127.0.0.1:4318'}${route}`, { waitUntil: 'load' });
           await page.waitForTimeout(5500);
+          // A banner that never mounts would report a perfect score.
+          if (seeded) await expect(dialog(page)).toBeHidden();
+          else await expect(dialog(page)).toBeVisible();
+          await settle(page);
           const shifts = await page.evaluate(() => window.consentShifts);
           const cls = shifts.reduce((sum, entry) => sum + entry.value, 0);
           measurements.push({ seeded, run, cls, shifts });
@@ -165,7 +170,8 @@ for (const route of ['/', '/case-studies/', '/contact/']) {
         }
       }
       await attach(testInfo, 'cls', measurements);
-      if (!probeOnly && route === '/') for (const row of measurements.filter((row) => row.seeded)) expect(row.cls).toBeLessThanOrEqual(0.01);
+      expect(measurements).toHaveLength(6);
+      for (const row of measurements) expect(row.cls, JSON.stringify(row)).toBeLessThanOrEqual(row.seeded ? 0.01 : 0.1);
     });
   }
 }
@@ -193,17 +199,15 @@ for (const route of ['/', '/contact/']) {
       await page.waitForTimeout(300);
       await page.evaluate(() => { window.scrollTo({ top: 293, behavior: 'instant' }); });
       await settle(page);
-      if (!probeOnly) await expect(dialog(page)).toBeHidden();
+      await expect(dialog(page)).toBeHidden();
       const before = await page.locator('main p').first().evaluate((el) => ({ top: el.getBoundingClientRect().top, y: scrollY }));
       await dialog(page).waitFor();
       await page.waitForTimeout(1700);
       const after = await page.locator('main p').first().evaluate((el) => ({ top: el.getBoundingClientRect().top, y: scrollY }));
       const firstFrame = await page.evaluate(() => window.firstConsentContentFrame);
       await attach(testInfo, 'delayed-arrival', { firstFrame, before, after });
-      if (!probeOnly) {
-        expect(firstFrame.bannerPresent).toBe(false);
-        expect(Math.abs(after.top - before.top)).toBeLessThanOrEqual(2);
-      }
+      expect(firstFrame.bannerPresent).toBe(false);
+      expect(Math.abs(after.top - before.top)).toBeLessThanOrEqual(2);
     });
   }
 }

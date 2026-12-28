@@ -45,10 +45,7 @@ const PINNED_CLASSIFY_INPUTS = [
 
 describe('classify ready set', () => {
   it.each(READY_HREFS)('classifies %s as ready with canonical href', (url) => {
-    const result = classify(url);
-    expect(result.status).toBe('ready');
-    expect(READY_HREFS).toContain(result.href);
-    expect(result.path).toBe(result.href.replace(BASE, ''));
+    expect(classify(url)).toEqual({ status: 'ready', path: new URL(url).pathname, href: url });
   });
 
   it('accepts apex, http, missing slash, and query/hash for a ready slug', () => {
@@ -218,9 +215,9 @@ describe('mixed ready and blocked', () => {
     const draft = `${READY_HREFS[0]}\n${BASE}/project/healthcare-document-intelligence/`;
     const result = auditProposalText(draft);
     expect(result.ok).toBe(false);
-    expect(result.links).toHaveLength(1);
+    expect(result.links).toEqual([READY_HREFS[0]]);
     expect(result.rejected).toHaveLength(1);
-    expect(['blocked', 'mixed']).toContain(result.error);
+    expect(result.error).toBe('blocked');
   });
 });
 
@@ -370,6 +367,8 @@ describe('protocol-relative URLs', () => {
 describe('idempotency', () => {
   it('auditProposalText returns the same result when called twice', () => {
     const draft = `${READY_HREFS[0]}\n${READY_HREFS[1]}`;
-    expect(auditProposalText(draft)).toEqual(auditProposalText(draft));
+    const expected = { ok: true, links: READY_HREFS.slice(0, 2), rejected: [], error: null };
+    expect(auditProposalText(draft)).toEqual(expected);
+    expect(auditProposalText(draft)).toEqual(expected);
   });
 });

@@ -1,4 +1,8 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { StaticRouter } from 'react-router-dom';
 import { expect, test } from './qa-test.js';
+import CaseStudyCard from '../../src/components/CaseStudyCard.js';
 import { caseStudies } from '../../src/data/caseStudies.js';
 import { serviceOffers } from '../../src/data/serviceOffers.js';
 import { HOURLY_RATE_LABEL } from '../../src/config/pricing.js';
@@ -605,8 +609,6 @@ const measureRenderedContrast = (target) => {
         const targetChild = ancestors[level + 1];
         const layers = paintLayers(node);
         const target = targetLayerOf(node, level);
-        const negativeLayersHidden = layers.some((layer) => zIndexOf(layer) < 0)
-          && await opaqueAncestorPaintCovers(node, samplePoint);
         // Only layers on a path to a visible, unclipped painter at the point matter.
         const relevant = new Set();
         for (const sibling of layers) {
@@ -617,7 +619,11 @@ const measureRenderedContrast = (target) => {
               pathNode = pathNode === sibling ? null : pathNode.parentElement) relevant.add(pathNode);
           }
         }
-        for (const item of inPaintOrder(collectPaintItems(node, relevant))) {
+        // Non-stacking wrappers are flattened first, so their negative-z descendants count too.
+        const paintItems = inPaintOrder(collectPaintItems(node, relevant));
+        const negativeLayersHidden = paintItems.some((item) => stackingKey(item.path).zIndex < 0)
+          && await opaqueAncestorPaintCovers(node, samplePoint);
+        for (const item of paintItems) {
           const key = stackingKey(item.path);
           if (key.zIndex < 0 && negativeLayersHidden) continue;
           if (!paintsBehindTarget(key, layers.indexOf(item.path[0]), target)) continue;
@@ -873,6 +879,13 @@ test('contrast measurement hides negative-z siblings under opaque ancestor backg
   }
 });
 
+test('contrast measurement hides negative-z descendants of non-stacking wrappers under opaque ancestors', async ({ page }) => {
+  // The black layer escapes its static wrapper and paints beneath the white parent, so white text is invisible.
+  await page.setContent('<div style="position:relative;width:240px;height:40px;background:#fff"><div><div style="position:absolute;inset:0;z-index:-1;background:#000"></div></div><span id="sibling-label" style="color:#fff;font-size:12px">Wrapped negative z label</span></div>');
+  const result = await renderedContrast(page.locator('#sibling-label'));
+  expect(result.ratio, JSON.stringify(result)).toBeLessThan(4.5);
+});
+
 test('contrast measurement samples DOM and CSS background image pixels', async ({ page }) => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#141414"/></svg>';
   const source = `data:image/svg+xml,${encodeURIComponent(svg)}`;
@@ -1019,15 +1032,8 @@ test('contact social icon links have accessible names', async ({ page }) => {
   const links = page.locator('a[href*="linkedin"], a[href*="github"]').filter({
     has: page.locator('svg'),
   });
-  const count = await links.count();
-  for (let i = 0; i < count; i++) {
-    const link = links.nth(i);
-    const ariaLabel = await link.getAttribute('aria-label');
-    const text = await link.textContent();
-    if (!text?.trim()) {
-      expect(ariaLabel, `Icon link ${i} should have aria-label`).toBeTruthy();
-    }
-  }
+  await expect(links).toHaveCount(2);
+  for (const link of await links.all()) await expect(link).toHaveAccessibleName(/\S/);
 });
 
 test('mobile menu closes on Escape', async ({ page }) => {
@@ -1074,26 +1080,47 @@ test('mobile menu isolates the identified site footer without mutating the testi
 
 test('testimonial quote panel keeps its counter below the quote', async ({ page }) => {
   await page.goto('/');
-  
-  await expect(page.locator('#testimonials')).toBeAttached();
-  
+
+  const testimonials = page.locator('#testimonials');
+  await testimonials.scrollIntoViewIfNeeded();
+  await expect(testimonials).toBeVisible();
+
   await expect(page.locator('#testimonials .field')).toHaveCount(1);
   await expect(page.locator('#testimonials .quote-area')).toHaveCount(1);
   
   // Diamond-shaped navigation dots (buttons, not tabs)
   const dots = page.locator('#testimonials .dots button');
-  const dotCount = await dots.count();
-  
-  expect(dotCount).toBeGreaterThan(0);
-  
-  // Verify structural elements
-  await expect(page.locator('#testimonials blockquote')).toHaveCount(1);
-  await expect(page.locator('#testimonials footer .count')).toHaveCount(1);
+  await expect.poll(() => dots.count()).toBeGreaterThan(0);
+
+  const counter = testimonials.locator('footer .count');
+  await expect(testimonials.locator('blockquote')).toHaveCount(1);
+  await expect(counter).toHaveCount(1);
+  await counter.scrollIntoViewIfNeeded();
+  await expect(testimonials.locator('blockquote')).toBeVisible();
+  await expect(counter).toBeVisible();
+  // Read both boxes in one frame so carousel rotation or scrolling cannot separate them.
+  const { quoteBox, counterBox } = await testimonials.evaluate((section) => ({
+    quoteBox: section.querySelector('blockquote').getBoundingClientRect().toJSON(),
+    counterBox: section.querySelector('footer .count').getBoundingClientRect().toJSON(),
+  }));
+  expect(quoteBox.height).toBeGreaterThan(0);
+  expect(counterBox.y).toBeGreaterThanOrEqual(quoteBox.y + quoteBox.height - 1);
 });
 
-test('reduced motion disables custom cursor', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+test('reduced motion disables custom cursor', async ({ page }, testInfo) => {
+  const cursor = page.locator('[data-custom-cursor]');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
+  await expect(page.locator('#main-content h1').first()).toBeVisible();
+  if (!testInfo.project.use.hasTouch) {
+    await expect(cursor).toHaveCount(1);
+    await page.mouse.move(200, 200);
+    await expect(page.locator('html')).toHaveClass(/custom-cursor-enabled/);
+  }
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.mouse.move(240, 240);
+  await expect(cursor).toHaveCount(0);
   await expect(page.locator('html')).not.toHaveClass(/custom-cursor-enabled/);
 });
 
@@ -1124,19 +1151,7 @@ test('normal-size purple text and links meet contrast in rendered states', async
   await expect(locationValue).toBeVisible();
   await expectRenderedContrast(locationValue, 'Hero invoice location');
 
-  const cardLabel = page.locator('#portfolio article').first().locator('.cat, a .text-\\[\\#a78bfa\\]').first();
-  await expectRenderedContrast(cardLabel, 'Case study card craft label');
-  // Check if it's a link for hover state testing
-  const isLink = await cardLabel.evaluate((element) => {
-    const link = element.closest('a');
-    return link && link.getAttribute('href')?.startsWith('http');
-  });
-  if (isLink) {
-    const linkElement = await cardLabel.evaluateHandle((element) => element.closest('a'));
-    await linkElement.asElement().hover();
-    await expectRenderedForeground(linkElement.asElement(), 'Case study card external link should finish its hover transition', '255,255,255');
-    await expectRenderedContrast(linkElement.asElement(), 'Case study card external link on hover');
-  }
+  await expectRenderedContrast(page.locator('#portfolio article').first().locator('.cat'), 'Case study card craft label');
 
   const portfolioLink = page.getByRole('link', { name: /View all case studies/ });
   await expectRenderedContrast(portfolioLink, 'Portfolio collection link');
@@ -1155,6 +1170,56 @@ test('normal-size purple text and links meet contrast in rendered states', async
   await expect(portfolioLink).toBeFocused();
   await expectRenderedForeground(portfolioLink, 'Portfolio collection link focus state', '255,255,255');
   await expectRenderedContrast(portfolioLink, 'Portfolio collection link on focus');
+});
+
+// The published cards omit external links, so render the real card with one into the styled page.
+test('case study card external link meets contrast at rest and under each pointer type', async ({ page }, testInfo) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
+  });
+  await page.goto('/');
+  const liveCard = page.locator('#portfolio article').first();
+  await expect(liveCard).toBeVisible();
+  await liveCard.evaluate((card, html) => card.insertAdjacentHTML('beforebegin', html), renderToStaticMarkup(
+    React.createElement(StaticRouter, { location: '/' }, React.createElement(CaseStudyCard, {
+      project: {
+        slug: 'synthetic-external-link',
+        title: 'Synthetic external link card',
+        category: 'Automation',
+        summary: 'Synthetic summary.',
+        completedAt: '2026-08',
+        externalLinks: [{ label: 'Upwork project', href: 'https://www.upwork.com/' }],
+      },
+    })),
+  ));
+  const card = page.locator('#portfolio article').filter({ hasText: 'Synthetic external link card' });
+  const link = card.getByRole('link', { name: 'Upwork project', exact: true });
+  const label = link.locator('span');
+  await expect(label).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expectRenderedForeground(label, 'Case study card external link at rest', '167,139,250');
+  await expectRenderedContrast(label, 'Case study card external link at rest');
+
+  const touch = Boolean(testInfo.project.use.hasTouch);
+  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(touch);
+  if (!touch) {
+    await label.hover();
+    await expectRenderedForeground(label, 'Case study card external link should finish its hover transition', '255,255,255');
+    await expectRenderedContrast(label, 'Case study card external link on hover');
+    return;
+  }
+
+  // A coarse pointer gets no card hover fill, reaches the link above the card
+  // overlay, and leaves the tapped link readable.
+  await link.evaluate((element) => element.addEventListener('click', (event) => {
+    event.preventDefault();
+    element.dataset.tapped = 'true';
+  }));
+  const restingBackground = await card.evaluate((element) => getComputedStyle(element).backgroundColor);
+  await label.tap();
+  await expect(link).toHaveAttribute('data-tapped', 'true');
+  await expect(card).toHaveCSS('background-color', restingBackground);
+  await expectRenderedContrast(label, 'Case study card external link after tap');
 });
 
 test('policy, contact, footer, and not-found accent states meet contrast', async ({ page }) => {

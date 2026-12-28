@@ -162,11 +162,13 @@ test('budget menu keeps selected and focused options legible within narrow and s
   else await trigger.click();
   if (hasTouch) await page.evaluate(() => window.scrollBy(0, 150));
   else await page.mouse.wheel(0, 150);
-  await expect.poll(async () => {
-    if (!await menu.count()) return true;
-    const rect = await menu.boundingBox();
-    return rect.y >= 0 && rect.y + rect.height <= 300;
-  }).toBe(true);
+  // Read once per poll: the menu may close between separate count and box calls.
+  await expect.poll(() => page.evaluate(() => {
+    const listbox = document.querySelector('[role="listbox"]');
+    if (!listbox) return true;
+    const rect = listbox.getBoundingClientRect();
+    return rect.height > 0 && rect.top >= 0 && rect.bottom <= 300;
+  })).toBe(true);
   if (await menu.count()) await page.keyboard.press('Escape');
   await trigger.scrollIntoViewIfNeeded();
   if (hasTouch) await trigger.tap();

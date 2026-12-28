@@ -1,7 +1,7 @@
 import { chromium, test as base, expect } from '@playwright/test';
 import { guardLocalNavigation, guardLocalWebSocket } from './qa-navigation-guard.js';
 
-async function drainActiveRouteHandlers(activeHandlers, timeout = 250) {
+export async function drainActiveRouteHandlers(activeHandlers, timeout = 250) {
   const deadline = Date.now() + timeout;
   while (activeHandlers.size > 0) {
     const remaining = deadline - Date.now();

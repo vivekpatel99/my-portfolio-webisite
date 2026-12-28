@@ -8,13 +8,14 @@ const publication = compileCaseStudyPublication();
 
 describe('reviewed compact card captions', () => {
   it('projects each reviewed note without changing article content, and detects stale bindings', () => {
+    let checkedPublished = 0;
     for (const [id, reviewed] of Object.entries(reviewedCardCaptions)) {
       const story = publication.find((item) => item.id === id);
       if (!story) {
         expect(caseStudyPublicationManifest.records.find((record) => record.id === id)?.status, id).toBe('draft');
         continue;
       }
-      expect(story, id).toBeDefined();
+      checkedPublished += 1;
       expect(compactCardCaption(story), id).toBe(reviewed.caption);
       const approved = caseStudyPublicationManifest.records.find((record) => record.id === story.id).content;
       expect(story.cardCaption, story.slug).toMatch(/illustration/i);
@@ -24,6 +25,7 @@ describe('reviewed compact card captions', () => {
       expect(story.gallery).toEqual(approved.gallery);
       expect(story.sections).toEqual(approved.sections);
     }
+    expect(checkedPublished).toBeGreaterThan(0);
   });
 
   it.each([
@@ -37,7 +39,8 @@ describe('reviewed compact card captions', () => {
     ['resumable-listing-data-extraction', /saved JSON Lines listing IDs.*settings.*code/i],
   ])('retains the material cover limitation on %s cards', (id, limitation) => {
     const reviewed = reviewedCardCaptions[id];
-    if (reviewed) expect(reviewed.caption).toMatch(limitation);
+    expect(reviewed, id).toBeDefined();
+    expect(reviewed.caption).toMatch(limitation);
   });
 
   it('does not reuse a compact note for an unknown story, replaced cover or revised caption', () => {
@@ -64,7 +67,6 @@ describe('reviewed compact card captions', () => {
       manifest.records[index] = { id, slug, status: 'draft' };
     }
     const withdrawn = compileCaseStudyPublication({ manifest });
-    expect(reviewedCardCaptions[id]).toBeDefined();
     expect(withdrawn.find((story) => story.id === id)).toBeUndefined();
     expect(renderPublicCaseStudyModule(withdrawn, [], [])).not.toContain(`"id":"${id}"`);
   });

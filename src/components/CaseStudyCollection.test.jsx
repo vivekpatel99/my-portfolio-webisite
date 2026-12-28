@@ -4,7 +4,7 @@
 import React from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { StaticRouter } from 'react-router-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -198,8 +198,14 @@ describe('CaseStudyCollection', () => {
     link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
     expect(JSON.parse(window.sessionStorage.getItem(CASE_STUDY_BROWSING_STORAGE_KEY))).toEqual({ loadedCount: 6, scrollY: 0 });
 
-    link.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
-    expect(JSON.parse(window.sessionStorage.getItem(CASE_STUDY_BROWSING_STORAGE_KEY))).toEqual({ loadedCount: 6, scrollY: 0 });
+    window.sessionStorage.clear();
+    const scrollY = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(240);
+    try {
+      link.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+      expect(JSON.parse(window.sessionStorage.getItem(CASE_STUDY_BROWSING_STORAGE_KEY))).toEqual({ loadedCount: 6, scrollY: 240 });
+    } finally {
+      scrollY.mockRestore();
+    }
   });
 
   it.each([[manyStories(12), 6], [[], 0]])('saves departures from child card groups and ignores other child links', (coreStories, loadedCount) => {
@@ -270,7 +276,7 @@ describe('CaseStudyCollection', () => {
     expect(markup).toContain('href="/project/newer/?from=collection"');
   });
 
-  it('restores twelve cards after load more remount or back', async () => {
+  it('restores twelve cards after load more remount', async () => {
     const user = userEvent.setup();
     const stories12 = manyStories(12);
     const first = render(<MemoryRouter><CaseStudyCollection stories={stories12} /></MemoryRouter>);
@@ -283,7 +289,34 @@ describe('CaseStudyCollection', () => {
     render(<MemoryRouter><CaseStudyCollection stories={stories12} /></MemoryRouter>);
     expect(screen.getAllByRole('article')).toHaveLength(12);
     expect(screen.getByRole('status').textContent).toBe('Showing 12 of 12 case studies');
-    window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+  });
+
+  it('restores twelve cards from the history snapshot on Back', async () => {
+    const user = userEvent.setup();
+    const Article = () => {
+      const navigate = useNavigate();
+      return <button type="button" onClick={() => navigate(-1)}>Back</button>;
+    };
+    render(
+      <MemoryRouter initialEntries={['/case-studies/']}>
+        <Routes>
+          <Route path="/case-studies" element={<CaseStudyCollection stories={manyStories(12)} />} />
+          <Route path="/project/:slug" element={<Article />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(screen.getAllByRole('article')).toHaveLength(12);
+
+    await user.click(screen.getAllByRole('link', { name: /read case study/i })[0]);
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    // MemoryRouter leaves window.history alone. Keep only the collection snapshot at
+    // twelve, so neither the page count nor session storage can restore it.
+    expect(history.state.caseStudyCollection.loadedCount).toBe(12);
+    history.replaceState({ ...history.state, loadedCount: 6 }, '');
+    window.sessionStorage.clear();
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getAllByRole('article')).toHaveLength(12);
   });
 

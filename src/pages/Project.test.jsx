@@ -7,8 +7,26 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
 import { toast } from '@/components/ui/use-toast';
-import { caseStudies } from '@/data/caseStudies';
+import { caseStudies, getCaseStudyBySlug } from '@/data/caseStudies';
+import { stagedCaseStudyPublication } from '../../publication/staged-case-study-publication.js';
 import Project from './Project';
+
+// Publication fixtures may publish no completed story, so the routes below always have one to render.
+const { FIXTURE_COMPLETED_STORY } = vi.hoisted(() => ({
+  FIXTURE_COMPLETED_STORY: {
+    id: 'fixture-completed-story',
+    slug: 'fixture-completed-story',
+    title: 'Fixture completed story',
+    summary: 'A completed story used when none is published.',
+    projectStatus: 'completed',
+    completedAt: '2026-08',
+    sections: [
+      { key: 'problem', heading: 'The problem', nodes: [] },
+      { key: 'built', heading: 'What I built', nodes: [] },
+      { key: 'outcome', heading: 'The outcome', nodes: [] },
+    ],
+  },
+}));
 
 vi.mock('@/data/caseStudies', async (importOriginal) => {
   const actual = await importOriginal();
@@ -29,7 +47,8 @@ vi.mock('@/data/caseStudies', async (importOriginal) => {
           ],
         };
       }
-      return actual.getCaseStudyBySlug(slug);
+      return actual.getCaseStudyBySlug(slug)
+        ?? (slug === FIXTURE_COMPLETED_STORY.slug ? FIXTURE_COMPLETED_STORY : undefined);
     },
   };
 });
@@ -73,6 +92,8 @@ const renderProject = (entry) =>
     </MemoryRouter>,
   );
 
+const project = caseStudies.find((story) => story.projectStatus === 'completed') ?? FIXTURE_COMPLETED_STORY;
+
 describe('Project unknown slugs', () => {
   beforeEach(() => {
     cleanup();
@@ -86,8 +107,8 @@ describe('Project unknown slugs', () => {
   });
 
   it('treats an uppercase valid slug as unknown', () => {
-    const slug = caseStudies[0]?.slug ?? 'unpublished-case-study';
-    renderProject(`/project/${slug.toUpperCase()}`);
+    expect(getCaseStudyBySlug(project.slug)).toBeDefined();
+    renderProject(`/project/${project.slug.toUpperCase()}`);
     expect(screen.getByRole('heading', { name: 'Page Not Found' })).toBeTruthy();
   });
 });
@@ -97,16 +118,20 @@ describe('Project other-work routes', () => {
     cleanup();
   });
 
-  it.each([
-    'ai-project-planning-assistant',
-    'python-ci-workflow-automation',
-  ])('still renders %s instead of a 404', (slug) => {
-    const project = caseStudies.find((story) => story.slug === slug);
-    if (!project) return;
+  // Publication fixtures stage other stories, so expect only the slugs this checkout publishes.
+  const otherWorkSlugs = ['ai-project-planning-assistant', 'python-ci-workflow-automation']
+    .filter((slug) => stagedCaseStudyPublication.records.some((record) => record.slug === slug && record.status === 'published'));
 
-    renderProject(`/project/${slug}`);
-    expect(screen.getByRole('heading', { name: project.title })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Page Not Found' })).toBeNull();
+  it.skipIf(otherWorkSlugs.length === 0)('still renders published other work instead of a 404', () => {
+    otherWorkSlugs.forEach((slug) => {
+      const story = getCaseStudyBySlug(slug);
+      expect(story, slug).toBeDefined();
+
+      renderProject(`/project/${slug}`);
+      expect(screen.getByRole('heading', { level: 1, name: story.title })).toBeTruthy();
+      expect(screen.queryByRole('heading', { name: 'Page Not Found' })).toBeNull();
+      cleanup();
+    });
   });
 });
 
@@ -117,9 +142,6 @@ describe('Project collection return link', () => {
   });
 
   it('keeps the default collection entry for direct article visits', () => {
-    const project = caseStudies[0];
-    if (!project) return;
-
     window.sessionStorage.setItem('case-studies-browsing', JSON.stringify({ loadedCount: 18, scrollY: 900 }));
     renderProject(`/project/${project.slug}`);
     expect(screen.getByRole('link', { name: '← View case studies' }).getAttribute('href')).toBe('/case-studies/');
@@ -143,23 +165,11 @@ describe('Project collection return link', () => {
   });
 
   it('resumes the collection when history state marks a collection origin', () => {
-    const project = caseStudies[0];
-    if (!project) return;
-
     renderProject({ pathname: `/project/${project.slug}`, state: { fromCollection: true } });
     expect(screen.getByRole('link', { name: '← View case studies' }).getAttribute('href')).toBe('/case-studies/?resume=1');
   });
 
   it('shows a German collection return link from the original English article route', async () => {
-    const project = caseStudies[0];
-    if (!project) {
-      // The withdrawal fixture deliberately publishes no articles.
-      renderProject('/project/unpublished-case-study/?from=collection&lang=de');
-      expect(screen.getByRole('heading', { name: 'Page Not Found' })).toBeTruthy();
-      expect(screen.queryByRole('link', { name: 'Fallstudien auf Deutsch' })).toBeNull();
-      return;
-    }
-
     renderProject(`/project/${project.slug}/?from=collection&lang=de&source=test`);
 
     expect(screen.getByRole('heading', { name: project.title })).toBeTruthy();
@@ -171,9 +181,6 @@ describe('Project collection return link', () => {
   });
 
   it('consumes the collection query into history state and cleans the URL', async () => {
-    const project = caseStudies[0];
-    if (!project) return;
-
     renderProject(`/project/${project.slug}?from=collection`);
     expect(screen.getByRole('link', { name: '← View case studies' }).getAttribute('href')).toBe('/case-studies/?resume=1');
     await waitFor(() => expect(screen.getByText('(empty)')).toBeTruthy());

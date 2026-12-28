@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { HERO_DETECTED_FIELD_WINDOWS, HERO_INVOICE_FIELDS } from '@/lib/heroDetectedFields';
 import Hero from './Hero';
@@ -31,20 +31,17 @@ describe('Hero invoice proof fold (#176)', () => {
     expect(source.tabIndex).toBe(0);
   });
 
-  it('renders Top Rated Plus credential in hero invoice', () => {
+  it.each([
+    ['credential', 'Top Rated Plus', 'Upwork freelancer'],
+    ['success', '100% Job Success', 'Client delivery record'],
+  ])('renders the %s field with its supporting text inside the invoice credentials', (id, credential, whisper) => {
     renderHero();
-    const credential = screen.getByText('Top Rated Plus', { exact: true });
-    const whisper = screen.getByText('Upwork freelancer');
-    expect(credential).toBeTruthy();
-    expect(whisper).toBeTruthy();
-  });
-
-  it('renders 100% Job Success credential in hero invoice', () => {
-    renderHero();
-    const credential = screen.getByText('100% Job Success', { exact: true });
-    const whisper = screen.getByText('Client delivery record');
-    expect(credential).toBeTruthy();
-    expect(whisper).toBeTruthy();
+    const invoice = screen.getByRole('article', { name: 'Profile invoice field parse' });
+    const proofsGroup = within(invoice).getByRole('group', { name: 'Detected credentials' });
+    const field = proofsGroup.querySelector(`[data-hero-field="${id}"]`);
+    expect(field.contains(within(proofsGroup).getByText(credential, { exact: true }))).toBe(true);
+    // The supporting text sits beside the detected field, not inside its box.
+    expect(field.nextElementSibling).toBe(within(proofsGroup).getByText(whisper, { exact: true }));
   });
 
   it('does not render Detected total footer (removed per #176)', () => {
@@ -65,17 +62,13 @@ describe('Hero invoice proof fold (#176)', () => {
   it('proofs appear under Role field in invoice structure', () => {
     const { container } = renderHero();
     const roleLabel = screen.getByText('Role');
-    const roleField = roleLabel.parentElement;
     const proofsGroup = container.querySelector('[role="group"][aria-label="Detected credentials"]');
-    
-    expect(roleField).not.toBeNull();
-    expect(proofsGroup).not.toBeNull();
-    
     const invoice = container.querySelector('article[aria-label="Profile invoice field parse"]');
     const children = Array.from(invoice.children);
     const roleIndex = children.findIndex(el => el.contains(roleLabel));
     const proofsIndex = children.findIndex(el => el === proofsGroup);
-    
+
+    expect(roleIndex).toBeGreaterThanOrEqual(0);
     expect(proofsIndex).toBeGreaterThan(roleIndex);
   });
 
@@ -87,8 +80,7 @@ describe('Hero invoice proof fold (#176)', () => {
 
   it('displays the configured Euro rate only (no dollar or other currencies)', () => {
     const { container } = renderHero();
-    const euroRate = screen.getByText(HOURLY_RATE_LABEL, { exact: true });
-    expect(euroRate).toBeTruthy();
+    expect(screen.getByText(HOURLY_RATE_LABEL, { exact: true }).textContent).toContain('€');
     expect(container.textContent).not.toMatch(/\$|USD|GBP|£/);
   });
 
@@ -121,9 +113,16 @@ describe('Hero invoice proof fold (#176)', () => {
   });
 
   it('renders bio after proofs and rate/location per invoice fold design', () => {
-    renderHero();
+    const { container } = renderHero();
     const bio = screen.getByText('Manual data entry, scattered website data, and unstructured video slow teams down. I build document extraction, n8n automation, and computer vision workflows to make that information usable.');
-    expect(bio).toBeTruthy();
+    const earlier = [
+      screen.getByRole('group', { name: 'Detected credentials' }),
+      container.querySelector('[data-hero-field="rate"]'),
+      container.querySelector('[data-hero-field="location"]'),
+    ];
+    earlier.forEach((element) => {
+      expect(element.compareDocumentPosition(bio) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
   });
 
   it('renders the invoice header without a document detection badge', () => {
@@ -153,7 +152,7 @@ describe('Hero invoice proof fold (#176)', () => {
   it('renders View Case Studies secondary CTA', () => {
     renderHero();
     const cta = screen.getByRole('link', { name: 'View Case Studies' });
-    expect(cta).toBeTruthy();
+    expect(cta.getAttribute('href')).toBe('#portfolio');
   });
 });
 
@@ -183,27 +182,6 @@ describe('Hero illustrative OCR labels (#297)', () => {
     expect(container.querySelector('[data-hero-field="tags"]')).toBeNull();
     expect(screen.queryByText('Tags', { exact: true })).toBeNull();
     ['OCR', 'CV', 'n8n'].forEach((tag) => expect(screen.getByText(tag, { exact: true })).toBeTruthy());
-  });
-
-  it('keeps all scores fixed across pointer interaction and reduced motion', () => {
-    let reducedMotion = false;
-    const listeners = new Set();
-    window.matchMedia = vi.fn((query) => ({
-      get matches() { return query === '(prefers-reduced-motion: reduce)' && reducedMotion; },
-      addEventListener: (_event, listener) => listeners.add(listener),
-      removeEventListener: (_event, listener) => listeners.delete(listener),
-    }));
-    const { container } = renderHero();
-    const getLabels = () => Array.from(container.querySelectorAll('article .hero-field-label'), (label) => label.textContent);
-    const before = getLabels();
-    expect(before).toHaveLength(6);
-    fireEvent.mouseMove(container.querySelector('section'), { clientX: 100, clientY: 100 });
-    act(() => {
-      reducedMotion = true;
-      listeners.forEach((listener) => listener());
-    });
-    expect(getLabels()).toEqual(before);
-    delete window.matchMedia;
   });
 });
 
@@ -626,6 +604,23 @@ describe('Hero motion lifecycle (#232)', () => {
     fireEvent.mouseMove(hero, POINTER);
     expect(frames.size).toBe(0);
     expect(writes).toBe(settledWrites);
+  });
+
+  // The harness hooks restore every stub, including after a failure.
+  it('keeps all OCR scores fixed across pointer frames and reduced motion (#297)', () => {
+    const { hero, boxes } = renderMotionHero();
+    const getLabels = () => Array.from(hero.querySelectorAll('article .hero-field-label'), (label) => label.textContent);
+    const before = getLabels();
+    expect(before).toHaveLength(6);
+
+    fireEvent.mouseMove(hero, POINTER);
+    expect(flushFrame()).toBe(1);
+    expect(positions(boxes)).not.toEqual(neutral(boxes));
+    expect(getLabels()).toEqual(before);
+
+    setMedia('(prefers-reduced-motion: reduce)', true);
+    expect(namedAnimationCounts(hero)).toEqual({ drift: 0, ghosts: 0, scan: 0 });
+    expect(getLabels()).toEqual(before);
   });
 
   it('returns to neutral on pointer leave and stops', () => {

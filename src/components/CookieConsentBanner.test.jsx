@@ -93,10 +93,17 @@ describe('CookieConsentBanner', () => {
     trigger.remove();
   });
 
-  it.each([false, true])('keeps a saved analytics=%s decision hidden on first paint', (analytics) => {
-    storage.set(COOKIE_CONSENT_KEY, JSON.stringify({ necessary: true, analytics }));
-    render(<CookieConsentBanner onConsent={vi.fn()} show={false} onHide={vi.fn()} />);
-    expect(screen.queryByRole('dialog')).toBeNull();
+  it.each([false, true])('keeps a saved analytics=%s decision hidden past the first-visit delay', (analytics) => {
+    vi.useFakeTimers();
+    try {
+      storage.set(COOKIE_CONSENT_KEY, JSON.stringify({ necessary: true, analytics }));
+      render(<CookieConsentBanner onConsent={vi.fn()} show={false} onHide={vi.fn()} />);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      act(() => { vi.advanceTimersByTime(1500); });
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('cancels pending manager focus when dismissed and restores focus without scrolling', () => {

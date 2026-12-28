@@ -48,7 +48,9 @@ for (const slug of ['depth-based-distance-estimation', 'yolo-computer-vision-opt
     const description = await page.locator('meta[name="description"]').getAttribute('content');
     expect(containsCaseStudyCopyLeak([copy, description, ...alts, ...imageLabels].join(' '))).toBe(false);
     expect(containsCaseStudyCopyLeak(await page.content())).toBe(false);
-    const staticHtml = await (await page.request.get(`/project/${slug}/`)).text();
+    const staticResponse = await page.request.get(`/project/${slug}/`);
+    expect(staticResponse.status()).toBe(200);
+    const staticHtml = await staticResponse.text();
     expect(containsCaseStudyCopyLeak(staticHtml)).toBe(false);
     if (slug === 'depth-based-distance-estimation') {
       expect(copy).toContain('A separate navigation module exists in the source but is not called by that loop.');
@@ -187,17 +189,16 @@ test('primary estimate CTA navigates to contact', async ({ page }) => {
 });
 
 test('portfolio cards navigate to internal case studies', async ({ page }) => {
+  expect(featuredCaseStudies.length).toBeGreaterThan(0);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/#portfolio');
   await page.locator('#portfolio').scrollIntoViewIfNeeded();
   await expect(page.getByRole('link', { name: /Read case study:/i })).toHaveCount(featuredCaseStudies.length);
-  if (featuredCaseStudies.length > 0) {
-    const firstFeaturedCard = page.getByRole('link', { name: `Read case study: ${featuredCaseStudies[0].cardTitle || featuredCaseStudies[0].title}`, exact: true });
-    await expect(firstFeaturedCard).toBeVisible();
-    await firstFeaturedCard.click();
-    await expect(page).toHaveURL(new RegExp(`/project/${featuredCaseStudies[0].slug}/?$`));
-    await expect(page.getByRole('heading', { name: featuredCaseStudies[0].title, exact: true })).toBeVisible();
-  }
+  const firstFeaturedCard = page.getByRole('link', { name: `Read case study: ${featuredCaseStudies[0].cardTitle || featuredCaseStudies[0].title}`, exact: true });
+  await expect(firstFeaturedCard).toBeVisible();
+  await firstFeaturedCard.click();
+  await expect(page).toHaveURL(new RegExp(`/project/${featuredCaseStudies[0].slug}/?$`));
+  await expect(page.getByRole('heading', { name: featuredCaseStudies[0].title, exact: true })).toBeVisible();
 });
 
 test('header links to the case studies collection', async ({ page }) => {
@@ -218,10 +219,12 @@ test('case studies collection reload preserves route and canonical metadata', as
 });
 
 test('back navigation restores contact page', async ({ page }) => {
-  await page.goto('/');
   await page.goto('/contact');
+  await page.goto('/legal');
+  await expect(page.getByRole('heading', { name: 'Privacy Policy' }).first()).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/contact\/?$/);
+  await expect(page.getByRole('heading', { name: /Request a Project Estimate/i }).first()).toBeVisible();
 });
 
 test('lazy route shows content after load', async ({ page }) => {

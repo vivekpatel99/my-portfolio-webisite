@@ -70,6 +70,8 @@ describe('Markdown case-study preparation', () => {
       [source().replace('/contact/', 'javascript:alert(1)'), /fixture\.md: What I built link must be an internal path or HTTPS URL/],
       [source().replace('/contact/', '/\\\\evil.test'), /fixture\.md: What I built link contains unsafe URL characters/],
       [source().replace('The **problem**', 'The <script>alert(1)<\/script>'), /fixture\.md: The problem contains raw HTML/],
+      [source().replace('The **problem**', '![](/fixture.webp)'), /fixture\.md: The problem image alt must be a non-empty string/],
+      [source().replace('The **problem**', '[![Fixture](/fixture.webp)](/contact/)'), /fixture\.md: The problem contains an image nested inside a link/],
     ];
     for (const [invalidSource, error] of cases) expect(() => parseMarkdownCaseStudy({ source: invalidSource, filePath: '/private/fixture.md' })).toThrow(error);
   });

@@ -447,7 +447,8 @@ test('navigation tracing cannot cross a withdrawn consent interval', async ({ pa
     await window.qa.client.flush();
   });
   const sent = await page.evaluate(() => window.qa.envelopes.flatMap(([, items]) => items.filter(([header]) => header.type === 'transaction').map(([, event]) => event.transaction)));
-  expect(sent).not.toContain('WITHOUT_CONSENT');
+  expect(sent).not.toContain('/WITHOUT_CONSENT');
+  expect(sent.join('\n')).not.toContain('WITHOUT_CONSENT');
   expect(sent).not.toContain('/before-withdrawal');
   expect(await page.evaluate(() => window.qa.withdrawnTrace.isRecording())).toBe(false);
   await page.evaluate(async () => {

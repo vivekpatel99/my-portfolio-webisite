@@ -5,26 +5,28 @@ import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import { collectionCaseStudies, eligibleCaseStudies, featuredCaseStudies, getCaseStudyBySlug } from '@/data/caseStudies';
-import { selectFeaturedCaseStudies } from '@/lib/featuredCaseStudies';
+import { collectionCaseStudies, featuredCaseStudies } from '@/data/caseStudies';
 import Portfolio from './Portfolio';
 
 describe('Portfolio', () => {
   it('links portfolio cards to internal case studies', () => {
-    render(
+    const { container } = render(
       <MemoryRouter>
         <Portfolio />
       </MemoryRouter>,
     );
 
     expect(screen.queryAllByRole('link', { name: /Read case study:/i })).toHaveLength(featuredCaseStudies.length);
-    expect(featuredCaseStudies).toEqual(selectFeaturedCaseStudies(eligibleCaseStudies));
     expect(screen.getByRole('link', { name: `View all case studies (${collectionCaseStudies.length})` }).getAttribute('href')).toBe('/case-studies/');
 
+    const featuredSlugs = featuredCaseStudies.map((story) => story.slug);
     ['ai-project-planning-assistant', 'python-ci-workflow-automation'].forEach((slug) => {
-      const story = getCaseStudyBySlug(slug);
-      if (!story) return;
-      expect(screen.queryByRole('heading', { name: story.cardTitle || story.title })).toBeNull();
+      expect(featuredSlugs).not.toContain(slug);
+      expect(container.querySelector(`a[href^="/project/${slug}"]`)).toBeNull();
+    });
+    collectionCaseStudies.filter((story) => !featuredSlugs.includes(story.slug)).forEach((story) => {
+      expect(container.querySelector(`a[href^="/project/${story.slug}/"]`), story.slug).toBeNull();
+      expect(screen.queryByRole('heading', { name: story.cardTitle || story.title }), story.slug).toBeNull();
     });
 
     featuredCaseStudies.forEach((caseStudy) => {

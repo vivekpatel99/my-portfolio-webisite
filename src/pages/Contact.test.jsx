@@ -84,9 +84,15 @@ function fillValidLead(container, { budget } = {}) {
 }
 
 function expectNoDiagnostics() {
-  const rendered = JSON.stringify(toast.mock.calls);
+  const inlineError = document.querySelector("#contact-submit-error");
+  expect(inlineError).not.toBeNull();
+  const surfaces = {
+    toast: JSON.stringify(toast.mock.calls),
+    inlineError: inlineError.textContent,
+    page: document.body.textContent,
+  };
   for (const fragment of ["Request ID", "CONVEX", "Server Error", "syntheticStack", "fixture.js", "Called by client", "internal-detail"]) {
-    expect(rendered).not.toContain(fragment);
+    for (const [surface, text] of Object.entries(surfaces)) expect(text, surface).not.toContain(fragment);
   }
 }
 
