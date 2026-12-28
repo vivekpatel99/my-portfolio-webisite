@@ -43,7 +43,7 @@ export default defineConfig({
         use: {
           ...devices[browserName === 'webkit' ? 'Desktop Safari' : 'Desktop Chrome'],
           viewport: { width, height: width === 390 ? 844 : 900 },
-          reducedMotion,
+          contextOptions: { reducedMotion },
         },
       })),
     )),

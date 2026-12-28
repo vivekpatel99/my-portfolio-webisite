@@ -5,9 +5,11 @@ import { chooseBudget, expectBudget } from './qa-budget.js';
 import { BUDGET_OPTIONS, BUDGET_LABELS } from '../../src/lib/budgetOptions.js';
 
 test.beforeEach(async ({ page, browser }, testInfo) => {
+  expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))
+    .toBe(testInfo.project.name.endsWith('-reduce'));
   if (process.env.QA_BUDGET_SCREENSHOT_DIR) {
     fs.mkdirSync(process.env.QA_BUDGET_SCREENSHOT_DIR, { recursive: true });
-    fs.writeFileSync(path.join(process.env.QA_BUDGET_SCREENSHOT_DIR, `${testInfo.project.name}-environment.json`), JSON.stringify({ project: testInfo.project.name, browser: browser.version(), viewport: page.viewportSize(), reducedMotion: testInfo.project.use.reducedMotion }, null, 2));
+    fs.writeFileSync(path.join(process.env.QA_BUDGET_SCREENSHOT_DIR, `${testInfo.project.name}-environment.json`), JSON.stringify({ project: testInfo.project.name, browser: browser.version(), viewport: page.viewportSize(), reducedMotion: testInfo.project.use.contextOptions?.reducedMotion ?? 'no-preference' }, null, 2));
   }
   await page.addInitScript(() => {
     localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));

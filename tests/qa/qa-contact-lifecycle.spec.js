@@ -66,6 +66,11 @@ const test = base.extend({
   }, { auto: true }],
 });
 
+test.beforeEach(async ({ page }, testInfo) => {
+  expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))
+    .toBe(testInfo.project.name.endsWith('-reduce'));
+});
+
 // Synthetic GA transport at the real submission seam; production GA and all
 // non-loopback requests stay disabled/blocked by this suite's normal guards.
 async function installInquiryAnalyticsFixture(page) {
@@ -945,8 +950,7 @@ test('holds one pending keyboard submit, blocks duplicates, shows safe failure g
   const sendingSize = await submit.boundingBox();
   expect(sendingSize.width).toBeCloseTo(idleSize.width, 1);
   expect(sendingSize.height).toBeCloseTo(idleSize.height, 1);
-  if (test.info().project.use.reducedMotion === 'reduce') {
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+  if (test.info().project.use.contextOptions?.reducedMotion === 'reduce') {
     await expect(submit.locator('svg')).toHaveCSS('animation-name', 'none');
   }
 
