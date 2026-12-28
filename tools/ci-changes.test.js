@@ -23,6 +23,13 @@ describe('CI path filtering', () => {
 
   it.each([
     'src/App.jsx',
+    'docs/templates/case-study.md',
+    'docs/example.test.ts',
+    '.agents/example.test.js',
+    '.claude/example.spec.jsx',
+    '.kiro/example.test.mjs',
+    '.cursor/rules/example.spec.ts',
+    'docs/example.js',
     'tools/ci-changes.js',
     '.github/workflows/ci.yml',
     'package.json',
@@ -43,9 +50,13 @@ describe('CI path filtering', () => {
   });
 
   it.each([
-    ['src/App.jsx', true],
-    ['docs/Example.jsx', false],
-  ])('classifies a Git rename from %s to docs/App.jsx using both paths', (source, codeChanged) => {
+    ['src/App.jsx', 'docs/App.md', true],
+    ['docs/Example.md', 'docs/App.md', false],
+    ['docs/templates/case-study.md', null, true],
+    ['docs/templates/case-study.md', 'docs/example.md', true],
+    ['docs/line\nbreak.md', 'docs/example.md', false],
+    ['README.md ', 'docs/example.md', true],
+  ])('classifies a Git change from %s to %s', (source, destination, codeChanged) => {
     const cwd = mkdtempSync(join(tmpdir(), 'ci-changes-'));
     onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
     const env = { PATH: process.env.PATH, HOME: cwd };
@@ -55,12 +66,13 @@ describe('CI path filtering', () => {
     git('config', 'user.email', 'ci@example.com');
     git('config', 'diff.renames', 'true');
     mkdirSync(join(cwd, 'src'));
-    mkdirSync(join(cwd, 'docs'));
-    writeFileSync(join(cwd, source), 'export default function App() {}\n');
+    mkdirSync(join(cwd, 'docs/templates'), { recursive: true });
+    writeFileSync(join(cwd, source), 'fixture\n');
     git('add', source);
-    git('commit', '-qm', 'Add app');
-    git('mv', source, 'docs/App.jsx');
-    git('commit', '-qm', 'Move app');
+    git('commit', '-qm', 'Add fixture');
+    if (destination === null) git('rm', source);
+    else git('mv', source, destination);
+    git('commit', '-qm', 'Remove or move fixture');
 
     const script = fileURLToPath(new URL('./ci-changes.js', import.meta.url));
     const output = execFileSync(process.execPath, [script], {

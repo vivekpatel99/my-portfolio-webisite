@@ -135,8 +135,11 @@ unexpected skipped jobs. On pull requests targeting `develop` whose diff is
 strictly limited to documentation and agent config (`docs/**`, top-level `*.md`,
 `.agents/**`, `.claude/**`, `.kiro/**`, `.cursor/rules/**`), the `changes` job
 skips lint, unit tests, the build, and all QA suites. The gate still requires
-`changes` and `secret-scan` to succeed. Both paths of a rename must qualify
-for the skip. Pushes to `develop` and `main` and pull requests targeting `main`
+`changes` and `secret-scan` to succeed. The case-study generator reads
+`docs/templates/case-study.md`, so changes to that template always run full CI.
+JavaScript and TypeScript files, including tests, also run full CI even in
+the directories listed above. Both paths of a rename must qualify for the skip.
+Pushes to `develop` and `main` and pull requests targeting `main`
 always run the full suite. Do not replace this gate with a check that merely starts the tests.
 
 CI runs unit-test, passive, and contact workers at four (matching public `ubuntu-latest` 4-vCPU runners).

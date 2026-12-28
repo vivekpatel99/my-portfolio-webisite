@@ -14,6 +14,7 @@ const DOCS_ONLY_PATTERNS = [
 
 export const isDocsOnlyPath = (filePath) => {
   if (!filePath || typeof filePath !== 'string') return false;
+  if (filePath === 'docs/templates/case-study.md' || /\.[cm]?[jt]sx?$/i.test(filePath)) return false;
   return DOCS_ONLY_PATTERNS.some((pattern) => pattern.test(filePath));
 };
 
@@ -32,11 +33,10 @@ if (isMain) {
   let changedFiles = [];
   if (eventName === 'pull_request' && baseRef === 'develop' && process.env.PR_BASE && process.env.PR_HEAD) {
     try {
-      // Report both paths so moving runtime code into docs still runs full CI.
-      const output = execFileSync('git', ['diff', '--name-only', '--no-renames', `${process.env.PR_BASE}...${process.env.PR_HEAD}`], {
-        encoding: 'utf8',
-      });
-      changedFiles = output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      // Preserve both sides of renames and read filenames verbatim, including whitespace.
+      const range = `${process.env.PR_BASE}...${process.env.PR_HEAD}`;
+      const output = execFileSync('git', ['diff', '--name-only', '--no-renames', '-z', range], { encoding: 'utf8' });
+      changedFiles = output.split('\0').filter(Boolean);
     } catch {
       changedFiles = [];
     }
