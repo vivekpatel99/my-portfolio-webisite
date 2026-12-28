@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFile } from 'node:fs/promises';
 import { parse } from 'yaml';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { selectedSuites, suites } from './run-regression-qa.js';
 
 const workflow = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
@@ -137,13 +137,28 @@ describe('parallel CI and sanitized QA artifacts', () => {
     }
   });
 
-  it('runs every motion browser and viewport project on its own runner', () => {
+  it('shards individual motion tests while keeping one worker per runner', async ({ onTestFinished }) => {
+    // Avoid creating a temporary output directory when loading the config.
+    vi.stubEnv('QA_MOTION_OUTPUT_DIR', 'unused');
+    onTestFinished(() => vi.unstubAllEnvs());
+    const { default: motion } = await import('../tests/qa/qa-motion.config.js');
+    expect(motion).toMatchObject({ fullyParallel: true, workers: 1 });
+  });
+
+  it('runs every motion browser and viewport project on isolated runners with complete shard coverage', () => {
     const motion = workflow.jobs['motion-qa'];
     expect(motion.strategy['fail-fast']).toBe(false);
-    expect(motion.strategy.matrix.browser).toEqual(['chromium', 'webkit']);
-    expect(motion.strategy.matrix.viewport).toEqual(['desktop', 'mobile']);
+    const legs = motion.strategy.matrix.include;
+    for (const browser of ['chromium', 'webkit']) {
+      for (const viewport of ['desktop', 'mobile']) {
+        const group = legs.filter((leg) => leg.browser === browser && leg.viewport === viewport);
+        expect(group.length).toBeGreaterThan(0);
+        expect(group.map((leg) => leg.shard)).toEqual(Array.from({ length: group[0].shards }, (_, i) => i + 1));
+        expect(new Set(group.map((leg) => leg.shards)).size).toBe(1);
+      }
+    }
     const run = namedStep('motion-qa', 'Run reduced-motion regression QA').run;
-    expect(run).toContain('--project=motion-${{ matrix.browser }}-${{ matrix.viewport }}');
+    expect(run).toContain('--project=motion-${{ matrix.browser }}-${{ matrix.viewport }} --shard=${{ matrix.shard }}/${{ matrix.shards }}');
     expect(run).toContain('xvfb-run --auto-servernum npm run qa:motion -- --headed');
   });
 
