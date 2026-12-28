@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import * as caseStudyData from './caseStudies';
 import { caseStudies, ongoingCaseStudies, eligibleCaseStudies, collectionCaseStudies, otherWorkCaseStudies, otherWorkCaseStudySlugs, eligibleCaseStudyCount, featuredCaseStudies, getCaseStudyBySlug, caseStudySlugs, primaryContactHref } from './caseStudies';
 import { routeSeo } from '../lib/seoConfig';
 import { selectFeaturedCaseStudies } from '../lib/featuredCaseStudies';
@@ -8,6 +9,10 @@ import { selectCoreCollectionCaseStudies, selectOngoingCaseStudies, selectOtherW
 import { deploymentHtaccess } from '../../plugins/vite-plugin-case-study-publication.js';
 
 describe('caseStudies data structure', () => {
+  it('omits the direct email export', () => {
+    expect(caseStudyData).not.toHaveProperty('directEmailHref');
+  });
+
   it('is an array, including when publication has no published records', () => {
     expect(Array.isArray(caseStudies)).toBe(true);
   });

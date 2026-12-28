@@ -237,7 +237,9 @@ export async function stageReviewedCaseStudyCandidate({ candidatePath, stagedPat
   const records = [...replaced, ...serializableCandidateRecords.filter((record) => !existingIds.has(record.id))];
   const claims = { ...existing.claims };
   for (const id of selectedIds) {
-    for (const claimId of Object.keys(claims)) if (claimId.startsWith(`${id}.`)) delete claims[claimId];
+    for (const [claimId, claim] of Object.entries(claims)) {
+      if (claim?.recordId === id || claimId.startsWith(`${id}.`)) delete claims[claimId];
+    }
   }
   for (const record of stagedRecords) Object.assign(claims, record.claims);
   const combinedAssets = { ...(existing.assets ?? {}), ...assetEntries };

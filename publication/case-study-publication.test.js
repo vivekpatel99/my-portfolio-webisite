@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { caseStudyPublicationManifest } from './case-study-manifest.js';
 import { compileCaseStudyPublication, renderPublicCaseStudyModule, sortCaseStudiesByCompletion } from './compile-case-studies.js';
 import { selectOngoingCaseStudies } from '../src/lib/caseStudyCollection.js';
-import { digest } from './case-study-evidence.js';
+import { assertApproval, BASELINE_COMMIT, digest } from './case-study-evidence.js';
+import { mergeCaseStudyManifest } from './case-study-manifest-merge.js';
+import * as publicCaseStudies from './public-case-studies.js';
 import { deploymentHtaccess } from '../plugins/vite-plugin-case-study-publication.js';
 
 const fixtureProcesses = new Map();
@@ -309,6 +311,33 @@ caseStudyPublicationManifest.records.splice(0, caseStudyPublicationManifest.reco
 `;
 
 describe('case-study publication boundary', () => {
+  it('omits the direct email export from both public modules', async () => {
+    const rendered = renderPublicCaseStudyModule([]);
+    const module = await import(`data:text/javascript;base64,${Buffer.from(rendered).toString('base64')}`);
+    expect(module).not.toHaveProperty('directEmailHref');
+    expect(publicCaseStudies).not.toHaveProperty('directEmailHref');
+  });
+
+  it.each([undefined, '', 123])('requires string approval hashes and rejects %s', (sha256) => {
+    const explicit = {
+      kind: 'explicit', sha256, approvedBy: 'Fixture',
+      approvedAt: '2026-09-09T00:00:00Z', evidence: 'https://example.invalid/review',
+    };
+    const retained = {
+      kind: 'baseline-retention', sha256, baselineCommit: BASELINE_COMMIT,
+      authorization: 'Issue #43 unchanged-content retention authorization',
+    };
+    expect(() => assertApproval(explicit, sha256, undefined, 'record')).toThrow(/requires explicit approval/);
+    expect(() => assertApproval(retained, sha256, sha256, 'record')).toThrow(/not an exact baseline retention/);
+    expect(() => assertApproval(retained, 'expected', sha256, 'record')).toThrow(/not an exact baseline retention/);
+  });
+
+  it('rejects null asset stores in both manifest inputs', () => {
+    const store = { records: [], claims: {} };
+    expect(() => mergeCaseStudyManifest({ ...store, assets: null }, store)).toThrow(/Baseline manifest/);
+    expect(() => mergeCaseStudyManifest(store, { ...store, assets: null })).toThrow(/Staged publication store/);
+  });
+
   it('generates one completed-only collection set for browser consumers', async () => {
     const rendered = renderPublicCaseStudyModule([
       { id: 'recently-published-older-project', slug: 'recently-published-older-project', projectStatus: 'completed', completedAt: '2024-02' },

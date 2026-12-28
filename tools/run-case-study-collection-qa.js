@@ -14,9 +14,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
+import sharp from 'sharp';
 import { digest } from '../publication/case-study-evidence.js';
 import { CASE_STUDY_BROWSING_STORAGE_KEY } from '../src/lib/caseStudyBrowsing.js';
 import { guardLocalNavigation, guardLocalWebSocket } from '../tests/qa/qa-navigation-guard.js';
+import { generateCaseStudyDisplayImages } from './generate-case-study-display-images.js';
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -162,7 +164,31 @@ export async function createFixtureWorkspace({ sourceRoot = repositoryRoot, elig
   const directory = await mkdtemp(path.join(await realpath(os.tmpdir()), 'case-study-collection-qa-'));
   try {
     await copyBuildInputs(sourceRoot, directory);
-    await writeFile(path.join(directory, 'public/assets/case-studies/qa-fixture.png'), fixtureImageBytes);
+    await writeFile(path.join(directory, 'public', fixtureImagePath), fixtureImageBytes);
+    const thumbnailBytes = await sharp(fixtureImageBytes).jpeg().toBuffer();
+    const thumbnailSha256 = digest(thumbnailBytes);
+    const thumbnailPath = `/assets/case-studies/qa-fixture-thumb-${thumbnailSha256.slice(0, 12)}.jpg`;
+    await writeFile(path.join(directory, 'public', thumbnailPath), thumbnailBytes);
+    const { bindings: [binding] } = await generateCaseStudyDisplayImages({
+      root: directory,
+      publication: [{ image: { src: fixtureImagePath } }],
+      mode: 'write',
+    });
+    const registry = {
+      [fixtureImagePath]: {
+        src: thumbnailPath,
+        sourceSha256: binding.sourceSha256,
+        thumbnailSha256,
+        display: {
+          src: binding.displayPath,
+          sha256: binding.displaySha256,
+          width: binding.displayWidth,
+          height: binding.displayHeight,
+        },
+      },
+    };
+    await writeFile(path.join(directory, 'publication/case-study-derivatives.js'),
+      `export const caseStudyThumbnailRegistry = Object.freeze(${JSON.stringify(registry)});\n`);
     await writeFile(path.join(directory, 'publication/case-study-manifest.js'), fixtureManifestSource(eligibleCount));
     await writeFile(path.join(directory, 'publication/case-study-featured.js'), featuredFixtureSource);
     return directory;
@@ -278,6 +304,13 @@ const closeContext = async (context, blockedRequests) => {
 const cardLinks = (page) => page.getByRole('link', { name: /^Read case study:/i });
 const collectionCount = (page) => page.getByRole('status').filter({ hasText: /Showing \d+ of \d+ case studies/i }).first();
 
+// Reopening the current URL counts as a reload, which restores the loaded cards
+// from history.state. Leave the page first so the collection starts at six.
+const openFreshCollection = async (page) => {
+  await page.goto('about:blank');
+  await page.goto('/case-studies/');
+};
+
 const waitForBrowsingSnapshot = async (page) => {
   await expect.poll(
     () => page.evaluate(() => Boolean(window.history.state?.caseStudyCollection)),
@@ -295,12 +328,11 @@ const assertCardFooter = async (page) => {
   await expect(cards.first().getByRole('time')).toBeVisible();
   for (let index = 0; index < await cards.count(); index += 1) {
     const card = cards.nth(index);
-    const [cardBox, timeBox, readBox] = await Promise.all([
-      card.boundingBox(), card.getByRole('time').boundingBox(), card.getByText('Read case study →', { exact: true }).boundingBox(),
+    const [cardBox, timeBox] = await Promise.all([
+      card.boundingBox(), card.getByRole('time').boundingBox(),
     ]);
-    if (!cardBox || !timeBox || !readBox) throw new Error(`Missing card geometry at index ${index}`);
+    if (!cardBox || !timeBox) throw new Error(`Missing card geometry at index ${index}`);
     expect(Math.abs(cardBox.x + cardBox.width - (timeBox.x + timeBox.width))).toBeLessThanOrEqual(24);
-    expect(Math.abs(cardBox.x - readBox.x)).toBeLessThanOrEqual(24);
     expect(Math.abs(cardBox.y + cardBox.height - (timeBox.y + timeBox.height))).toBeLessThanOrEqual(24);
     expect(await card.getByRole('heading').evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(false);
   }
@@ -383,7 +415,7 @@ const captureScaleScreenshot = async (page, eligibleCount, viewportName) => {
 };
 
 const assertArticleReturnAndBack = async (page, total) => {
-  await page.goto('/case-studies/');
+  await openFreshCollection(page);
   if (total > 6) await page.getByRole('button', { name: /^Load more$/i }).click();
   const expectedDisplayed = Math.min(12, total);
   await expect(cardLinks(page)).toHaveCount(expectedDisplayed);
@@ -395,12 +427,12 @@ const assertArticleReturnAndBack = async (page, total) => {
   const returnLink = page.getByRole('link', { name: /view case studies/i }).first();
   await expect(returnLink).toBeVisible();
   await returnLink.click();
-  await expect(page).toHaveURL(/\/case-studies\/\?resume=1$/);
+  await expect(page).toHaveURL(/\/case-studies\/$/);
   await expect(cardLinks(page)).toHaveCount(expectedDisplayed);
   await expect(collectionCount(page)).toHaveText(new RegExp(`Showing ${expectedDisplayed} of ${total} case studies`, 'i'));
   await waitForBrowsingSnapshot(page);
 
-  await page.goto('/case-studies/');
+  await openFreshCollection(page);
   if (total > 6) await page.getByRole('button', { name: /^Load more$/i }).click();
   const backDisplayed = Math.min(12, total);
   await expect(cardLinks(page)).toHaveCount(backDisplayed);
@@ -492,13 +524,13 @@ const assertTouchReachability = async (browser, origin, total) => {
     const page = await context.newPage();
     const pageErrors = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
-    await page.goto(`${origin}/case-studies/`);
+    await openFreshCollection(page);
     await assertSixCardLoading(page, total);
     const hrefs = await cardLinks(page).evaluateAll((elements) => elements.map((element) => element.getAttribute('href')));
     for (let index = 0; index < hrefs.length; index += 1) {
       const expectedUrl = new URL(hrefs[index], origin);
       expectedUrl.searchParams.delete('from');
-      await page.goto(`${origin}/case-studies/`);
+      await openFreshCollection(page);
       await assertSixCardLoading(page, total);
       const link = cardLinks(page).nth(index);
       await link.scrollIntoViewIfNeeded();

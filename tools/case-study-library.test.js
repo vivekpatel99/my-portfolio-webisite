@@ -17,6 +17,19 @@ describe('case-study library management', () => {
     expect(() => createLibraryStory({ directory, id: 'new-project', title: 'Replacement' })).toThrow(/already exists/);
     expect(readFileSync(file, 'utf8')).toBe(before);
   });
+  it.each(['id: 123', 'id: true', 'id: example\nslug: 123', 'id: example\nslug: true'])('rejects non-string YAML identity fields in %s', (identity) => {
+    const directory = temporary();
+    writeFileSync(path.join(directory, 'fixture.md'), `---\n${identity}\ntitle: Fixture\n---\n`);
+    expect(() => listLibrary(directory)).toThrow(/Invalid id or slug/);
+  });
+  it.each([123, true])('rejects creating a story with non-string id %s', (id) => {
+    expect(() => createLibraryStory({ directory: temporary(), id, title: 'Fixture' })).toThrow(/stable lowercase --id/);
+  });
+  it.each(['123', 'true'])('round-trips the string identity "%s"', (id) => {
+    const directory = temporary();
+    createLibraryStory({ directory, id, title: 'Fixture' });
+    expect(listLibrary(directory)).toMatchObject([{ id, slug: id }]);
+  });
   it('rejects duplicate identities and source symlinks', () => {
     const directory = temporary();
     const file = createLibraryStory({ directory, id: 'one', title: 'One' });

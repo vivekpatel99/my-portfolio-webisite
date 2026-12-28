@@ -432,10 +432,16 @@ export function prepareMarkdownCaseStudies({ sourceFiles, outputDirectory, asset
   mkdirSync(outputDirectory, { recursive: true });
   const outputRoot = realpathSync(outputDirectory);
   const snapshotDirectory = path.join(outputRoot, 'assets');
-  if (existsSync(snapshotDirectory) && lstatSync(snapshotDirectory).isSymbolicLink()) throw new Error('Candidate asset directory must not be a symlink');
+  try {
+    if (lstatSync(snapshotDirectory).isSymbolicLink()) throw new Error('Candidate asset directory must not be a symlink');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
   mkdirSync(snapshotDirectory, { recursive: true });
   if (realpathSync(snapshotDirectory) !== snapshotDirectory) throw new Error('Candidate asset directory must remain inside the preview output');
   const newSnapshots = [];
+  const candidatePath = path.join(outputDirectory, 'candidate.json');
+  let temporaryDirectory;
   try {
     for (const { filePath, story } of parsedSources) {
       const mapped = mapStoryAssets(story, filePath, assetsRoot ?? defaultAssetsRoot(filePath, story.id));
@@ -453,20 +459,17 @@ export function prepareMarkdownCaseStudies({ sourceFiles, outputDirectory, asset
         assets[publicPath] = { source: snapshotSource, sha256: asset.sha256, width: asset.width, height: asset.height, format: asset.format };
       }
     }
+    validatePreparedCaseStudies(stories, 'prepared candidate');
+    const candidate = `${JSON.stringify({ schemaVersion: 1, stories, assets }, null, 2)}\n`;
+    temporaryDirectory = mkdtempSync(path.join(outputDirectory, '.candidate-'));
+    const temporaryPath = path.join(temporaryDirectory, 'candidate.json');
+    writeFileSync(temporaryPath, candidate, 'utf8');
+    if (!existsSync(candidatePath) || readFileSync(candidatePath, 'utf8') !== candidate) renameSync(temporaryPath, candidatePath);
   } catch (error) {
     for (const snapshotPath of newSnapshots) rmSync(snapshotPath, { force: true });
     throw error;
-  }
-  try { validatePreparedCaseStudies(stories, 'prepared candidate'); } catch (error) { for (const snapshotPath of newSnapshots) rmSync(snapshotPath, { force: true }); throw error; }
-  const candidate = `${JSON.stringify({ schemaVersion: 1, stories, assets }, null, 2)}\n`;
-  const candidatePath = path.join(outputDirectory, 'candidate.json');
-  const temporaryDirectory = mkdtempSync(path.join(outputDirectory, '.candidate-'));
-  const temporaryPath = path.join(temporaryDirectory, 'candidate.json');
-  try {
-    writeFileSync(temporaryPath, candidate, 'utf8');
-    if (!existsSync(candidatePath) || readFileSync(candidatePath, 'utf8') !== candidate) renameSync(temporaryPath, candidatePath);
   } finally {
-    rmSync(temporaryDirectory, { recursive: true, force: true });
+    if (temporaryDirectory) rmSync(temporaryDirectory, { recursive: true, force: true });
   }
   return { candidatePath, stories, assets };
 }

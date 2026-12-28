@@ -15,4 +15,3 @@ export const featuredCaseStudies = selectFeaturedCaseStudies(eligibleCaseStudies
 export const getCaseStudyBySlug = (slug) => caseStudies.find((caseStudy) => caseStudy.slug === slug);
 export const caseStudySlugs = caseStudies.map((caseStudy) => caseStudy.slug);
 export const primaryContactHref = '/contact/';
-export const directEmailHref = 'mailto:contact@vivekpatel.com';

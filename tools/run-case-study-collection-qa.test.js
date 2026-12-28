@@ -2,10 +2,13 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { compileCaseStudyPublication } from '../publication/compile-case-studies.js';
+import { generateCaseStudyDisplayImages } from './generate-case-study-display-images.js';
 import {
   assertLocalQaEnvironment,
   assertNoBlockedRequests,
+  withFixtureWorkspace,
 } from './run-case-study-collection-qa.js';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -46,4 +49,23 @@ describe('collection QA screenshot ignore', () => {
       cwd: repositoryRoot,
     });
   });
+});
+
+it('generates a valid JPEG thumbnail and display binding for the fixture publication', async () => {
+  vi.stubEnv('CI', '');
+  try {
+    await withFixtureWorkspace(async (root) => {
+      const { caseStudyPublicationManifest: manifest } = await import(path.join(root, 'publication/case-study-manifest.js'));
+      const { caseStudyThumbnailRegistry: registry } = await import(path.join(root, 'publication/case-study-derivatives.js'));
+      const { assertCaseStudyBinding } = await import(path.join(root, 'plugins/vite-plugin-case-study-publication.js'));
+      const publication = compileCaseStudyPublication({ root, manifest });
+      const result = await generateCaseStudyDisplayImages({ root, publication, registry, mode: 'check' });
+      expect(result.bindings).toEqual([expect.objectContaining({ displayWidth: 1, displayHeight: 1 })]);
+      expect(() => assertCaseStudyBinding(path.join(root, 'public'), result.bindings[0].sourcePath, {
+        requireDisplay: true,
+      })).not.toThrow();
+    }, { eligibleCount: 3 });
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

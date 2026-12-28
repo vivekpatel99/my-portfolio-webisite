@@ -36,7 +36,7 @@ function stripWrappers(raw) {
   if (markdown) value = markdown[1].trim();
   const angle = value.match(/^<(.+)>$/);
   if (angle) value = angle[1].trim();
-  return value.replace(/[)\].,;]+$/, '');
+  return value.replace(/[)\].,;:!?*_~`'"]+$/, '');
 }
 
 function normalizePath(pathname) {
@@ -143,7 +143,7 @@ function extractCandidates(text) {
   const patterns = [
     /https?:\/\/(?:www\.)?vivekapatel\.com[^\s)\]"'<>]*/gi,
     /(?<![.\w])\/\/(?:www\.)?vivekapatel\.com[^\s)\]"'<>]*/gi,
-    /(?<![.\w/])(?:www\.)?vivekapatel\.com(?=\/|[^\w.]|$|\.(?!\w))(?:\/[^\s)\]"'<>]*)?/gi,
+    /(?<![.\w/@-])(?:www\.)?vivekapatel\.com(?=\/|[^\w.]|$|\.(?!\w))(?:\/[^\s)\]"'<>]*)?/gi,
     /(?:^|[\s("'=<])(\/project\/[^\s)\]"'<>]+|\/case-studies\/?)/g,
   ];
 
@@ -178,6 +178,7 @@ export function auditProposalText(text) {
   const rejected = [];
   const seenPaths = new Set();
   const seenReadyHrefs = new Set();
+  const seenRejectedHrefs = new Set();
 
   for (const raw of extractCandidates(text)) {
     const pathname = sitePathname(raw);
@@ -198,6 +199,8 @@ export function auditProposalText(text) {
       continue;
     }
 
+    if (seenRejectedHrefs.has(result.href)) continue;
+    seenRejectedHrefs.add(result.href);
     if (result.status === 'blocked') {
       rejected.push({
         href: result.href,

@@ -13,5 +13,4 @@ export {
   getCaseStudyBySlug,
   caseStudySlugs,
   primaryContactHref,
-  directEmailHref,
 } from '../../publication/public-case-studies.js';

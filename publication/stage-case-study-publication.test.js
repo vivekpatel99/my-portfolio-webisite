@@ -187,6 +187,26 @@ describe('reviewed case-study staging', () => {
     expect(JSON.parse(afterRevision.match(/= ([\s\S]*);\s*$/)[1]).records.map((record) => record.id)).toEqual(['first-story', 'second-story']);
   });
 
+  it('removes legacy claim keys owned by a replaced story', async () => {
+    const first = story('first-story');
+    const fixture = setup([first, story('second-story')]);
+    await stageReviewedCaseStudyCandidate({ ...fixture, metadata: metadata(fixture.candidatePath) });
+    const initial = JSON.parse(readFileSync(fixture.stagedPath, 'utf8').match(/= ([\s\S]*);\s*$/)[1]);
+    initial.claims['legacy-summary'] = { ...initial.claims['first-story.summary'] };
+    writeFileSync(fixture.stagedPath, `export const stagedCaseStudyPublication = ${JSON.stringify(initial)};\n`);
+    writeFileSync(fixture.candidatePath, JSON.stringify({ schemaVersion: 1, stories: [first] }));
+
+    await stageReviewedCaseStudyCandidate({ ...fixture, metadata: metadata(fixture.candidatePath) });
+    const staged = JSON.parse(readFileSync(fixture.stagedPath, 'utf8').match(/= ([\s\S]*);\s*$/)[1]);
+    expect(staged.claims).not.toHaveProperty('legacy-summary');
+    const restaged = initial.claims['first-story.summary'];
+    expect(staged.claims['first-story.summary']).toEqual({
+      ...restaged,
+      approval: { ...restaged.approval, candidateSha256: metadata(fixture.candidatePath).candidateSha256 },
+    });
+    expect(staged.claims['second-story.summary']).toEqual(initial.claims['second-story.summary']);
+  });
+
   it('rejects a candidate whose bytes changed after the reviewed digest was recorded', async () => {
     const fixture = setup([story('first-story')]);
     const reviewedMetadata = metadata(fixture.candidatePath);

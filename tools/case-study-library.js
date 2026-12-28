@@ -31,7 +31,7 @@ export function listLibrary(directory) {
     const file = path.join(root, entry.name);
     const { data } = matter(readFileSync(file, 'utf8'));
     const slug = data.slug ?? data.id;
-    if (!slugPattern.test(data.id ?? '') || !slugPattern.test(slug ?? '')) throw new Error(`Invalid id or slug: ${entry.name}`);
+    if (typeof data.id !== 'string' || typeof slug !== 'string' || !slugPattern.test(data.id) || !slugPattern.test(slug)) throw new Error(`Invalid id or slug: ${entry.name}`);
     if (ids.has(data.id) || slugs.has(slug)) throw new Error(`Duplicate id or slug: ${entry.name}`);
     if (typeof data.title !== 'string' || !data.title.trim()) throw new Error(`Missing title: ${entry.name}`);
     ids.add(data.id); slugs.add(slug);
@@ -40,13 +40,13 @@ export function listLibrary(directory) {
   return entries;
 }
 export function createLibraryStory({ directory, id, title }) {
-  if (!slugPattern.test(id ?? '')) throw new Error('Provide a stable lowercase --id, for example invoice-review-automation.');
+  if (typeof id !== 'string' || !slugPattern.test(id)) throw new Error('Provide a stable lowercase --id, for example invoice-review-automation.');
   if (typeof title !== 'string' || !title.trim()) throw new Error('Provide --title.');
   const root = libraryDirectory(directory, true);
   if (listLibrary(root).some((story) => story.id === id || story.slug === id)) throw new Error(`Story already exists: ${id}`);
   const target = path.join(root, `${id}.md`);
   const template = readFileSync(new URL('../docs/templates/case-study.md', import.meta.url), 'utf8');
-  const source = template.replace('id: your-stable-id', `id: ${id}`).replace('title: A clear case-study title', `title: ${JSON.stringify(title.trim())}`)
+  const source = template.replace('id: your-stable-id', `id: ${JSON.stringify(id)}`).replace('title: A clear case-study title', `title: ${JSON.stringify(title.trim())}`)
     .replace(/^project_status:.*\n/m, '# Add project_status: completed after confirming delivery.\n')
     .replace(/^completed_at:.*\n/m, '# Add completed_at: YYYY-MM from your project records.\n');
   writeFileSync(target, source, { flag: 'wx' });
