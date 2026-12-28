@@ -419,4 +419,45 @@ describe('sanitized Playwright QA artifacts', () => {
 
     await expect(validateStagedArtifacts({ paths })).rejects.toThrow('semantically inconsistent');
   });
+
+  it('accepts more than 3,000 total attempts across suites', async () => {
+    const paths = await temporaryPaths();
+    const files = ['qa-routes.spec.js', 'qa-contact.spec.js'];
+    const test = {
+      projectName: 'preview-desktop',
+      results: Array.from({ length: 3 }, () => ({ status: 'passed', duration: 1 })),
+    };
+    const report = {
+      errors: [],
+      suites: files.map((file) => ({ file, specs: [{ file, line: 1, tests: Array(600).fill(test) }] })),
+    };
+    await writeFile(paths.rawReport, JSON.stringify(report), 'utf8');
+
+    const result = await sanitizePlaywrightArtifacts({ paths });
+    const staged = await validateStagedArtifacts({ paths });
+
+    expect(staged).toEqual({ summary: result.summary, failureResults: result.failureResults });
+    expect(staged.summary.totalAttempts.passed).toBe(3_600);
+    expect(staged.summary.suites.map((suite) => suite.projects[0].attempts.passed)).toEqual([1_800, 1_800]);
+  });
+
+  it.each([
+    ['mixed outcomes above the per-project ceiling', { passed: 1_501, skipped: 1_500 }, 'sanitized project'],
+    ['the global ceiling in one project', { passed: 288_000 }, 'sanitized project'],
+    ['totals above the global ceiling', { passed: 288_001 }, 'sanitized summary'],
+  ])('rejects consistent staged counts with %s', async (_description, counts, document) => {
+    const paths = await temporaryPaths();
+    const file = 'qa-routes.spec.js';
+    await writeFile(paths.rawReport, JSON.stringify({
+      errors: [],
+      suites: [{ file, specs: [{ file, line: 1, tests: [{ projectName: 'preview-desktop', results: [{ status: 'passed', duration: 1 }] }] }] }],
+    }), 'utf8');
+    await sanitizePlaywrightArtifacts({ paths });
+    const summary = JSON.parse(await readFile(paths.summary, 'utf8'));
+    Object.assign(summary.totalAttempts, counts);
+    Object.assign(summary.suites[0].projects[0].attempts, counts);
+    await writeFile(paths.summary, JSON.stringify(summary), 'utf8');
+
+    await expect(validateStagedArtifacts({ paths })).rejects.toThrow(`${document} does not match the bounded schema`);
+  });
 });

@@ -106,6 +106,24 @@ describe('parallel CI and sanitized QA artifacts', () => {
       .toContain('npm run qa:playwright:ci:${{ matrix.browser }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }}');
   });
 
+  it('runs passive QA against a preview server that it owns and always stops', () => {
+    const { run } = namedStep('passive-qa', 'Run passive Playwright QA against preview');
+    expect(run).toContain('node ./node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 3000 --strictPort &\npreview_pid=$!');
+    expect(run).not.toContain('npm run preview');
+    const cleanup = run.match(/^cleanup\(\) \{\n([\s\S]*?)^\}/m)[1];
+    expect(cleanup).toContain('kill "$preview_pid"');
+    expect(cleanup).toContain('wait "$preview_pid" || true');
+    expect(run).toContain('trap cleanup EXIT');
+
+    const poll = run.match(/^for i in [\s\S]*?^done/m)[0];
+    expect(poll).toMatch(/if ! kill -0 "\$preview_pid" 2>\/dev\/null; then\n.*exited before becoming ready.*\n\s+exit 1/);
+    expect(poll).toContain('curl --fail --silent "$QA_PREVIEW_URL"');
+    expect(poll).not.toContain('--show-error');
+    // The preview must still be running after it answers.
+    expect(run).toContain('curl --fail --silent --show-error "$QA_PREVIEW_URL" >/dev/null\nkill -0 "$preview_pid"\n');
+    expect(run).toMatch(/if \[\[ "\$\{\{ matrix\.browser \}\}" == "chromium" && "\$\{\{ matrix\.shard \}\}" == "1" \]\]; then\n\s+npm run qa:seo\nfi/);
+  });
+
   it('splits the passive CI project set into browser families without dropping a project', async () => {
     const { scripts } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
     const projects = (script) => [...script.matchAll(/--project=(\S+)/g)].map((match) => match[1]).sort();

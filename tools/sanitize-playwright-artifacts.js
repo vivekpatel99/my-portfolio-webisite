@@ -61,6 +61,8 @@ const maxRawReportBytes = 5 * 1024 * 1024;
 const maxRunnerErrors = 1_000;
 const maxTestOrdinal = 1_000;
 const maxRetries = 3;
+const maxGroupAttempts = maxTestOrdinal * maxRetries;
+const maxTotalAttempts = Object.keys(suites).length * Object.keys(projects).length * maxGroupAttempts;
 const maxArtifactBytes = 1024 * 1024;
 
 function fail(message) {
@@ -225,9 +227,10 @@ function hasExactKeys(value, keys) {
   return Object.keys(value).sort().join(',') === [...keys].sort().join(',');
 }
 
-function validCounts(value) {
+function validCounts(value, maxCount = maxGroupAttempts) {
   return requireObject(value, 'attempt counts') && hasExactKeys(value, Object.values(outcomes))
-    && Object.values(value).every((count) => Number.isInteger(count) && count >= 0 && count <= maxTestOrdinal * maxRetries);
+    && Object.values(value).every((count) => Number.isInteger(count) && count >= 0 && count <= maxCount)
+    && countAttempts(value) <= maxCount;
 }
 
 function validateSanitizedDocuments(summary, failureResults) {
@@ -240,7 +243,7 @@ function validateSanitizedDocuments(summary, failureResults) {
     || !Number.isInteger(summary.runnerErrorCount)
     || summary.runnerErrorCount < 0
     || summary.runnerErrorCount > maxRunnerErrors
-    || !validCounts(summary.totalAttempts)
+    || !validCounts(summary.totalAttempts, maxTotalAttempts)
     || !Array.isArray(summary.suites)
   ) fail('sanitized summary does not match the bounded schema');
 

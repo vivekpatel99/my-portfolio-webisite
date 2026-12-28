@@ -9,7 +9,9 @@ const routerParsingBases = [
   /let (\w+)="http:\/\/localhost";(\w+)&&\(\1="null"!==\2\.location\.origin\?\2\.location\.origin:\2\.location\.href\)/g,
   /var (\w+)=new URL\("http:\/\/localhost"\);function (\w+)\((\w+)\)\{if\(\3\.createURL\)return \3\.createURL\("\/"\);try\{return new URL\(\3\.createHref\("\/"\),\1\)/g,
 ];
-const unsafeUrl = /(https?|wss?):\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:[0-9]+)?|https?:\\?\/\\?\/(yourserver\.io|(placeholder|your-deployment|example)[-.a-z0-9]*\.convex\.cloud)/g;
+// Slashes may be JSON-escaped once or twice. The boundary keeps longer hostnames
+// such as localhosted.com safe; the optional dot covers fully qualified names.
+const unsafeUrl = /(?:https?|wss?):\\{0,2}\/\\{0,2}\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|yourserver\.io|(?:[-.a-z0-9]*placeholder|your-|example)[-.a-z0-9]*\.convex\.cloud)\.?(?![a-z0-9.-])(?::[0-9]+)?/gi;
 
 export function findUnsafeProductionUrls(source) {
   for (const pattern of routerParsingBases) {

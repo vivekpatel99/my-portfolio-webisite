@@ -57,6 +57,39 @@ describe('issue declarations', () => {
     expect(issueReferences('````md\n```\nCloses #123\n````\nCloses #124').closes).toEqual([124]);
     expect(issueReferences('```md\r\nCloses #123\r\n```\r\nCloses #124').closes).toEqual([124]);
   });
+
+  it.each([
+    ['an inline code span', 'Example `<!--` text'],
+    ['a multi-backtick span', 'Example ``a ` <!-- b`` text'],
+    ['a multiline span', 'Example `literal <!--\ncontinued`'],
+    ['a multiline span with a declaration inside', 'Example `literal <!--\nCloses #1\ncontinued`'],
+    ['a literal backslash before the closing backtick', 'Path `C:\\<!--\\` text'],
+    ['an escaped comment opening', 'Example \\<!-- text'],
+    ['an indented code block', 'Example:\n\n    <!--'],
+    ['an indented code block after a heading', '# Example\n\t<!--'],
+    ['a fence info string', '```html <!--\n<!--\n```'],
+    ['a tilde fence info string', '~~~html `<!--`\n<!--\n~~~'],
+    ['a completed comment after a span', 'Example `<!--` <!-- Closes #1 -->'],
+    ['an empty comment', 'Example <!--> text'],
+    ['apparent backticks around a comment ending', '<!-- Closes #1\n`-->`'],
+  ])('keeps later declarations after %s', (_description, example) => {
+    expect(issueReferences(`${example}\n\nCloses #411`)).toEqual({ closes: [411], refs: [], noIssue: false });
+  });
+
+  it.each([
+    ['an inline span', 'Example `<!--` <!--'],
+    ['an unmatched backtick', 'Stray ` <!--'],
+    ['backtick runs of different lengths', 'Stray ` <!-- ``'],
+    ['an escaped backslash', 'Example \\\\<!--'],
+    ['an escaped backtick', 'Example \\` <!-- `'],
+    ['a paragraph break inside apparent backticks', 'Stray ` <!--\n\nother `'],
+    ['a stray backtick before a block comment', 'Stray `\n<!--\nother `'],
+    ['a stray backtick in a heading', '# Stray `\n<!-- other `'],
+    ['an indented paragraph continuation', 'Example\n    <!--'],
+    ['indented list content', '- Example\n\n    <!--'],
+  ])('keeps declarations hidden in a real comment after %s', (_description, example) => {
+    expect(issueReferences(`${example}\nCloses #1\n-->\nCloses #411`).closes).toEqual([411]);
+  });
 });
 
 describe('merged develop issue closure', () => {
