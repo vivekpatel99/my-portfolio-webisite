@@ -27,6 +27,7 @@ const EMAIL_RETRY_MAX_ATTEMPTS = 3;
 const EMAIL_ATTEMPT_STALE_MS = 5 * 60 * 1000; // Aligned with cron retry threshold
 const RESEND_SANDBOX_FROM = "onboarding@resend.dev";
 const DEFAULT_FROM = `Portfolio Contact <${RESEND_SANDBOX_FROM}>`;
+const RESEND_FETCH_TIMEOUT_MS = 10_000;
 
 type ContactEmailArgs = {
   leadId: Id<"leads">;
@@ -42,6 +43,7 @@ type ClaimedEmailLead = {
   email: string;
   budget?: string;
   description: string;
+  attemptUpdatedAt: number;
 };
 
 type ContactEmailPayload = {
@@ -75,6 +77,7 @@ type ContactEmailDependencies = {
   env?: Record<string, string | undefined>;
   fetch?: typeof fetch;
   logger?: Pick<Console, "error">;
+  timeoutMs?: number;
 };
 
 export function insertSubmittedLead(
@@ -94,13 +97,70 @@ export function insertSubmittedLead(
   });
 }
 
-function isConvexProduction(env: Record<string, string | undefined>): boolean {
-  const cloudUrl = env.CONVEX_CLOUD_URL ?? "";
-  if (cloudUrl.includes("convex.cloud")) {
+function nonEmptyEnv(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+function hasExplicitNonProdMarker(env: Record<string, string | undefined>): boolean {
+  const deployment = nonEmptyEnv(env.CONVEX_DEPLOYMENT)?.toLowerCase();
+  if (
+    deployment &&
+    (deployment.startsWith("dev:") ||
+      deployment.startsWith("preview:") ||
+      deployment.startsWith("anonymous:") ||
+      deployment === "dev" ||
+      deployment === "development" ||
+      deployment === "preview" ||
+      deployment === "anonymous")
+  ) {
     return true;
   }
-  const deployment = env.CONVEX_DEPLOYMENT ?? "";
-  return deployment.length > 0 && !deployment.includes("anonymous");
+
+  const convexEnv = nonEmptyEnv(env.CONVEX_ENV)?.toLowerCase();
+  if (
+    convexEnv === "development" ||
+    convexEnv === "dev" ||
+    convexEnv === "preview" ||
+    convexEnv === "test"
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+// Production Convex deployments should set CONVEX_ENV=production in the Convex dashboard.
+export function isConvexProduction(env: Record<string, string | undefined>): boolean {
+  if (hasExplicitNonProdMarker(env)) {
+    return false;
+  }
+
+  const deployment = nonEmptyEnv(env.CONVEX_DEPLOYMENT)?.toLowerCase();
+  if (
+    deployment &&
+    (deployment.startsWith("prod:") ||
+      deployment.startsWith("production:") ||
+      deployment === "prod" ||
+      deployment === "production")
+  ) {
+    return true;
+  }
+
+  const convexEnv = nonEmptyEnv(env.CONVEX_ENV)?.toLowerCase();
+  if (convexEnv === "production" || convexEnv === "prod") {
+    return true;
+  }
+
+  return nonEmptyEnv(env.NODE_ENV)?.toLowerCase() === "production";
+}
+
+function isUnclassifiedConvexCloud(env: Record<string, string | undefined>): boolean {
+  return (
+    (env.CONVEX_CLOUD_URL ?? "").includes(".convex.cloud") &&
+    !isConvexProduction(env) &&
+    !hasExplicitNonProdMarker(env)
+  );
 }
 
 function usesResendSandboxFrom(resendFromEmail: string | undefined): boolean {
@@ -145,19 +205,30 @@ export async function sendContactEmailNotification(
   const env = dependencies.env ?? process.env;
   const fetchImpl = dependencies.fetch ?? fetch;
   const logger = dependencies.logger ?? console;
-  const apiKey = env.RESEND_API_KEY;
-  const recipient = env.CONTACT_RECIPIENT_EMAIL ?? "contact@vivekapatel.com";
-  const resendFromEmail = env.RESEND_FROM_EMAIL;
+  const timeoutMs = dependencies.timeoutMs ?? RESEND_FETCH_TIMEOUT_MS;
+  const apiKey = nonEmptyEnv(env.RESEND_API_KEY);
+  const recipient =
+    nonEmptyEnv(env.CONTACT_RECIPIENT_EMAIL) ?? "contact@vivekapatel.com";
+  const resendFromEmail = nonEmptyEnv(env.RESEND_FROM_EMAIL);
   const from = resendFromEmail ?? DEFAULT_FROM;
 
-  if (isConvexProduction(env) && usesResendSandboxFrom(resendFromEmail)) {
-    logger.error(
-      "sendContactEmail: RESEND_FROM_EMAIL is unset or uses Resend sandbox",
-      RESEND_SANDBOX_FROM,
-      "in production. Set a verified-domain sender in the Convex dashboard (e.g.",
-      "Portfolio Contact <hello@yourdomain.com>). Lead saved:",
-      args.leadId,
-    );
+  if (usesResendSandboxFrom(resendFromEmail)) {
+    if (isConvexProduction(env)) {
+      logger.error(
+        "sendContactEmail: RESEND_FROM_EMAIL is unset or uses Resend sandbox",
+        RESEND_SANDBOX_FROM,
+        "in production. Set a verified-domain sender in the Convex dashboard (e.g.",
+        "Portfolio Contact <hello@yourdomain.com>). Lead saved:",
+        args.leadId,
+      );
+    } else if (isUnclassifiedConvexCloud(env)) {
+      logger.error(
+        "sendContactEmail: RESEND_FROM_EMAIL is unset or uses Resend sandbox",
+        RESEND_SANDBOX_FROM,
+        "on an unclassified Convex cloud deployment. Set RESEND_FROM_EMAIL to a verified-domain sender and set CONVEX_ENV=production on production deployments. Lead saved:",
+        args.leadId,
+      );
+    }
   }
 
   if (!apiKey) {
@@ -168,28 +239,52 @@ export async function sendContactEmailNotification(
     return { status: "missing-api-key" };
   }
 
-  const response = await fetchImpl("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(buildContactEmailPayload(args, { recipient, from })),
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
 
-  if (!response.ok) {
-    const body = await response.text();
-    logger.error(
-      "sendContactEmail: Resend API error",
-      response.status,
-      body,
-      "leadId:",
-      args.leadId,
-    );
-    return { status: "resend-error", httpStatus: response.status, body };
+  try {
+    const response = await fetchImpl("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(buildContactEmailPayload(args, { recipient, from })),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const body = await response.text();
+      logger.error(
+        "sendContactEmail: Resend API error",
+        response.status,
+        body,
+        "leadId:",
+        args.leadId,
+      );
+      return { status: "resend-error", httpStatus: response.status, body };
+    }
+
+    return { status: "sent" };
+  } catch (error) {
+    if (controller.signal.aborted) {
+      const timeoutError = new Error(
+        `Resend API request timed out after ${timeoutMs}ms`,
+      );
+      logger.error(
+        "sendContactEmail: Resend API request timed out after",
+        `${timeoutMs}ms`,
+        "leadId:",
+        args.leadId,
+      );
+      throw timeoutError;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
-
-  return { status: "sent" };
 }
 
 export function splitContactSubmission(input: unknown): {
@@ -336,6 +431,7 @@ export const submitLead = mutation({
 export const markEmailNotificationStatus = internalMutation({
   args: {
     leadId: v.id("leads"),
+    attemptUpdatedAt: v.number(),
     status: v.union(
       v.literal("pending"),
       v.literal("sent"),
@@ -345,14 +441,23 @@ export const markEmailNotificationStatus = internalMutation({
     ),
     error: v.optional(v.string()),
   },
-  returns: v.null(),
+  returns: v.boolean(),
   handler: async (ctx, args) => {
+    const lead = await ctx.db.get(args.leadId);
+    if (
+      !lead ||
+      lead.emailNotificationStatus !== "sending" ||
+      lead.emailNotificationUpdatedAt !== args.attemptUpdatedAt
+    ) {
+      return false;
+    }
+
     await ctx.db.patch(args.leadId, {
       emailNotificationStatus: args.status,
       emailNotificationError: args.error,
-      emailNotificationUpdatedAt: Date.now(),
+      emailNotificationUpdatedAt: Math.max(Date.now(), args.attemptUpdatedAt),
     });
-    return null;
+    return true;
   },
 });
 
@@ -367,6 +472,7 @@ export const claimEmailNotificationAttempt = internalMutation({
       email: v.string(),
       budget: v.optional(v.string()),
       description: v.string(),
+      attemptUpdatedAt: v.number(),
     }),
     v.null(),
   ),
@@ -389,10 +495,12 @@ export const claimEmailNotificationAttempt = internalMutation({
       return null;
     }
 
+    const attemptUpdatedAt = Math.max(now, (lead.emailNotificationUpdatedAt ?? 0) + 1);
+
     await ctx.db.patch(args.leadId, {
       emailNotificationStatus: "sending",
       emailNotificationError: undefined,
-      emailNotificationUpdatedAt: now,
+      emailNotificationUpdatedAt: attemptUpdatedAt,
     });
 
     return {
@@ -401,25 +509,21 @@ export const claimEmailNotificationAttempt = internalMutation({
       email: lead.email,
       budget: lead.budget,
       description: lead.description,
+      attemptUpdatedAt,
     };
   },
 });
 
 export const claimStaleEmailNotificationRetries = internalMutation({
   args: {
-    cutoff: v.number(),
+    cutoff: v.optional(v.number()),
   },
-  returns: v.array(
-    v.object({
-      _id: v.id("leads"),
-      name: v.string(),
-      email: v.string(),
-      budget: v.optional(v.string()),
-      description: v.string(),
-    })
-  ),
+  returns: v.object({
+    retriedCount: v.number(),
+  }),
   handler: async (ctx, args) => {
     const now = Date.now();
+    const cutoff = args.cutoff ?? now - EMAIL_ATTEMPT_STALE_MS;
     const stalePendingLeads = await ctx.db
       .query("leads")
       .withIndex(
@@ -427,7 +531,7 @@ export const claimStaleEmailNotificationRetries = internalMutation({
         (q) =>
           q
             .eq("emailNotificationStatus", "pending")
-            .lt("emailNotificationUpdatedAt", args.cutoff),
+            .lt("emailNotificationUpdatedAt", cutoff),
       )
       .take(EMAIL_RETRY_BATCH_SIZE);
 
@@ -441,7 +545,7 @@ export const claimStaleEmailNotificationRetries = internalMutation({
               (q) =>
                 q
                   .eq("emailNotificationStatus", "sending")
-                  .lt("emailNotificationUpdatedAt", args.cutoff),
+                  .lt("emailNotificationUpdatedAt", cutoff),
             )
             .take(remainingAfterPending)
         : [];
@@ -456,7 +560,7 @@ export const claimStaleEmailNotificationRetries = internalMutation({
               (q) =>
                 q
                   .eq("emailNotificationStatus", "retrying")
-                  .lt("emailNotificationUpdatedAt", args.cutoff),
+                  .lt("emailNotificationUpdatedAt", cutoff),
             )
             .take(remainingAfterSending)
         : [];
@@ -467,14 +571,15 @@ export const claimStaleEmailNotificationRetries = internalMutation({
       ...staleRetryingLeads,
     ];
 
-    const claimedLeads = [];
+    let retriedCount = 0;
     for (const lead of staleLeads) {
       const attempts = (lead.emailNotificationAttemptCount ?? 0) + 1;
+      const updatedAt = Math.max(now, (lead.emailNotificationUpdatedAt ?? 0) + 1);
       if (attempts > EMAIL_RETRY_MAX_ATTEMPTS) {
         await ctx.db.patch(lead._id, {
           emailNotificationStatus: "resend_error",
           emailNotificationError: `Gave up after ${EMAIL_RETRY_MAX_ATTEMPTS} email retries.`,
-          emailNotificationUpdatedAt: now,
+          emailNotificationUpdatedAt: updatedAt,
           emailNotificationAttemptCount: EMAIL_RETRY_MAX_ATTEMPTS,
         });
         continue;
@@ -483,19 +588,20 @@ export const claimStaleEmailNotificationRetries = internalMutation({
       await ctx.db.patch(lead._id, {
         emailNotificationStatus: "retrying",
         emailNotificationError: "Email notification retry claimed.",
-        emailNotificationUpdatedAt: now,
+        emailNotificationUpdatedAt: updatedAt,
         emailNotificationAttemptCount: attempts,
       });
-      claimedLeads.push(lead);
+      await ctx.scheduler.runAfter(0, internal.leads.sendContactEmail, {
+        leadId: lead._id,
+        name: lead.name,
+        email: lead.email,
+        budget: lead.budget,
+        description: lead.description,
+      });
+      retriedCount += 1;
     }
 
-    return claimedLeads.map((lead) => ({
-      _id: lead._id,
-      name: lead.name,
-      email: lead.email,
-      budget: lead.budget,
-      description: lead.description,
-    }));
+    return { retriedCount };
   },
 });
 
@@ -558,6 +664,7 @@ export const sendContactEmail = internalAction({
         internal.leads.markEmailNotificationStatus,
         {
           leadId: args.leadId,
+          attemptUpdatedAt: lead.attemptUpdatedAt,
           ...update,
         },
       );
@@ -568,6 +675,7 @@ export const sendContactEmail = internalAction({
         internal.leads.markEmailNotificationStatus,
         {
           leadId: args.leadId,
+          attemptUpdatedAt: lead.attemptUpdatedAt,
           status: "pending",
           error: `Transient email notification error: ${message}`,
         },

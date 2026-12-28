@@ -8,6 +8,7 @@ import type { Id } from "./_generated/dataModel";
 import {
   buildContactEmailPayload,
   insertSubmittedLead,
+  isConvexProduction,
   sendContactEmailNotification,
 } from "./leads";
 import {
@@ -576,6 +577,13 @@ describe("contact email notification", () => {
     description: "Need a CV pipeline for retail analytics.",
   };
 
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
   it("builds the Resend payload with sender, recipient, reply-to, subject, and body", () => {
     const payload = buildContactEmailPayload(lead, {
       from: "Portfolio Contact <hello@vivekapatel.com>",
@@ -652,14 +660,226 @@ describe("contact email notification", () => {
 
     expect(result).toEqual({ status: "missing-api-key" });
   });
+
+  it("treats empty and whitespace-only env vars as unset and applies fallbacks", async () => {
+    const skippedFetch = vi.fn();
+    const skippedLogger = { error: vi.fn() };
+    const missingResult = await sendContactEmailNotification(lead, {
+      env: {
+        RESEND_API_KEY: "   ",
+      },
+      fetch: skippedFetch as unknown as typeof fetch,
+      logger: skippedLogger,
+    });
+    expect(missingResult).toEqual({ status: "missing-api-key" });
+    expect(skippedFetch).not.toHaveBeenCalled();
+
+    const fetchSpy = vi.fn(
+      async (_url: string, _init: RequestInit) => new Response("ok", { status: 200 }),
+    );
+    const logger = { error: vi.fn() };
+    const result = await sendContactEmailNotification(lead, {
+      env: {
+        RESEND_API_KEY: "  test-key  ",
+        CONTACT_RECIPIENT_EMAIL: "   ",
+        RESEND_FROM_EMAIL: "",
+      },
+      fetch: fetchSpy as unknown as typeof fetch,
+      logger,
+    });
+
+    expect(result).toEqual({ status: "sent" });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [, init] = fetchSpy.mock.calls[0];
+    expect(init.headers).toMatchObject({
+      Authorization: "Bearer test-key",
+    });
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      from: "Portfolio Contact <onboarding@resend.dev>",
+      to: ["contact@vivekapatel.com"],
+    });
+  });
+
+  it("classifies Convex production vs non-production and unclassified cloud environments", () => {
+    expect(isConvexProduction({ CONVEX_DEPLOYMENT: "prod:my-app-123" })).toBe(true);
+    expect(isConvexProduction({ CONVEX_DEPLOYMENT: "production" })).toBe(true);
+    expect(isConvexProduction({ CONVEX_ENV: "production" })).toBe(true);
+    expect(isConvexProduction({ NODE_ENV: "production" })).toBe(true);
+
+    expect(
+      isConvexProduction({
+        CONVEX_DEPLOYMENT: "dev:my-app-123",
+        CONVEX_CLOUD_URL: "https://my-app-123.convex.cloud",
+      }),
+    ).toBe(false);
+    expect(
+      isConvexProduction({
+        CONVEX_DEPLOYMENT: "preview:pr-42",
+        CONVEX_CLOUD_URL: "https://pr-42.convex.cloud",
+      }),
+    ).toBe(false);
+    expect(
+      isConvexProduction({
+        CONVEX_DEPLOYMENT: "anonymous:local-1",
+        CONVEX_CLOUD_URL: "https://local-1.convex.cloud",
+      }),
+    ).toBe(false);
+    expect(
+      isConvexProduction({
+        CONVEX_ENV: "development",
+        CONVEX_CLOUD_URL: "https://my-app-123.convex.cloud",
+        NODE_ENV: "production",
+      }),
+    ).toBe(false);
+    expect(
+      isConvexProduction({
+        CONVEX_ENV: "preview",
+        NODE_ENV: "production",
+      }),
+    ).toBe(false);
+    expect(
+      isConvexProduction({
+        CONVEX_ENV: "test",
+        NODE_ENV: "production",
+      }),
+    ).toBe(false);
+    expect(
+      isConvexProduction({
+        CONVEX_CLOUD_URL: "https://my-app-123.convex.cloud",
+      }),
+    ).toBe(false);
+    expect(isConvexProduction({})).toBe(false);
+  });
+
+  it("logs sandbox sender warnings in production and unclassified cloud, but not dev/preview/anonymous", async () => {
+    const okFetch = vi.fn(async () => new Response("ok", { status: 200 }));
+
+    const prodLogger = { error: vi.fn() };
+    await sendContactEmailNotification(lead, {
+      env: {
+        CONVEX_ENV: "production",
+        RESEND_API_KEY: "test-key",
+        RESEND_FROM_EMAIL: "   ",
+      },
+      fetch: okFetch as unknown as typeof fetch,
+      logger: prodLogger,
+    });
+    expect(prodLogger.error).toHaveBeenCalledTimes(1);
+    expect(prodLogger.error.mock.calls[0].join(" ")).toContain("in production");
+
+    for (const nonProdEnv of [
+      { CONVEX_DEPLOYMENT: "dev:my-app", CONVEX_CLOUD_URL: "https://my-app.convex.cloud" },
+      { CONVEX_DEPLOYMENT: "preview:pr-1", CONVEX_CLOUD_URL: "https://pr-1.convex.cloud" },
+      { CONVEX_DEPLOYMENT: "anonymous:local", CONVEX_CLOUD_URL: "https://local.convex.cloud" },
+      { CONVEX_ENV: "development", CONVEX_CLOUD_URL: "https://my-app.convex.cloud" },
+      { CONVEX_CLOUD_URL: "http://127.0.0.1:3210" },
+    ]) {
+      const nonProdLogger = { error: vi.fn() };
+      await sendContactEmailNotification(lead, {
+        env: { ...nonProdEnv, RESEND_API_KEY: "test-key" },
+        fetch: okFetch as unknown as typeof fetch,
+        logger: nonProdLogger,
+      });
+      expect(nonProdLogger.error).not.toHaveBeenCalled();
+    }
+
+    const unclassifiedLogger = { error: vi.fn() };
+    await sendContactEmailNotification(lead, {
+      env: {
+        CONVEX_CLOUD_URL: "https://happy-otter-123.convex.cloud",
+        RESEND_API_KEY: "test-key",
+      },
+      fetch: okFetch as unknown as typeof fetch,
+      logger: unclassifiedLogger,
+    });
+    expect(unclassifiedLogger.error).toHaveBeenCalledTimes(1);
+    const unclassifiedMessage = unclassifiedLogger.error.mock.calls[0].join(" ");
+    expect(unclassifiedMessage).toContain("RESEND_FROM_EMAIL");
+    expect(unclassifiedMessage).toContain("CONVEX_ENV=production");
+  });
+
+  it("aborts and throws a timeout error when Resend fetch hangs", async () => {
+    vi.useFakeTimers();
+    const logger = { error: vi.fn() };
+    const fetchSpy = vi.fn(
+      (_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+
+    const promise = sendContactEmailNotification(lead, {
+      env: {
+        RESEND_API_KEY: "test-key",
+        RESEND_FROM_EMAIL: "Portfolio Contact <hello@vivekapatel.com>",
+      },
+      fetch: fetchSpy as unknown as typeof fetch,
+      logger,
+      timeoutMs: 2_500,
+    });
+    const assertion = expect(promise).rejects.toThrow(
+      "Resend API request timed out after 2500ms",
+    );
+
+    await vi.advanceTimersByTimeAsync(2_500);
+    await assertion;
+    expect(logger.error).toHaveBeenCalledWith(
+      "sendContactEmail: Resend API request timed out after",
+      "2500ms",
+      "leadId:",
+      leadId,
+    );
+  });
+
+  it("aborts and throws a timeout error when reading a non-OK Resend response body hangs", async () => {
+    vi.useFakeTimers();
+    const logger = { error: vi.fn() };
+    const fetchSpy = vi.fn(async (_url: unknown, init?: RequestInit) => ({
+      ok: false,
+      status: 502,
+      text: () =>
+        new Promise<string>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    }));
+
+    const promise = sendContactEmailNotification(lead, {
+      env: {
+        RESEND_API_KEY: "test-key",
+        RESEND_FROM_EMAIL: "Portfolio Contact <hello@vivekapatel.com>",
+      },
+      fetch: fetchSpy as unknown as typeof fetch,
+      logger,
+      timeoutMs: 2_500,
+    });
+    const assertion = expect(promise).rejects.toThrow(
+      "Resend API request timed out after 2500ms",
+    );
+
+    await vi.advanceTimersByTimeAsync(2_500);
+    await assertion;
+    expect(logger.error).toHaveBeenCalledWith(
+      "sendContactEmail: Resend API request timed out after",
+      "2500ms",
+      "leadId:",
+      leadId,
+    );
+  });
 });
 
 describe("email notification retry state", () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
-  it("claims stale pending leads transactionally before retry scheduling", async () => {
+  it("claims stale pending leads and schedules retries atomically in one transaction", async () => {
     const now = new Date("2026-06-15T12:00:00.000Z");
     vi.useFakeTimers();
     vi.setSystemTime(now);
@@ -681,14 +901,30 @@ describe("email notification retry state", () => {
       internal.leads.claimStaleEmailNotificationRetries,
       { cutoff: now.getTime() - 5 * 60 * 1000 },
     );
+    const scheduledAfterFirst = await t.run(async (ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect(),
+    );
     const second = await t.mutation(
       internal.leads.claimStaleEmailNotificationRetries,
       { cutoff: now.getTime() - 5 * 60 * 1000 },
     );
+    const scheduledAfterSecond = await t.run(async (ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect(),
+    );
 
-    expect(first).toHaveLength(1);
-    expect(first[0]._id).toBe(leadId);
-    expect(second).toHaveLength(0);
+    expect(first).toEqual({ retriedCount: 1 });
+    expect(second).toEqual({ retriedCount: 0 });
+    expect(scheduledAfterFirst).toHaveLength(1);
+    expect(scheduledAfterFirst[0].name).toContain("sendContactEmail");
+    expect(scheduledAfterFirst[0].args).toEqual([
+      expect.objectContaining({
+        leadId,
+        name: "Retry Me",
+        email: "retry@example.com",
+        description: "Pending too long.",
+      }),
+    ]);
+    expect(scheduledAfterSecond).toHaveLength(1);
 
     const lead = await t.run(async (ctx) => ctx.db.get(leadId));
     expect(lead?.emailNotificationStatus).toBe("retrying");
@@ -720,9 +956,11 @@ describe("email notification retry state", () => {
     });
 
     expect(first?._id).toBe(leadId);
+    expect(first?.attemptUpdatedAt).toBe(now.getTime() + 1);
     expect(second).toBeNull();
     const lead = await t.run(async (ctx) => ctx.db.get(leadId));
     expect(lead?.emailNotificationStatus).toBe("sending");
+    expect(lead?.emailNotificationUpdatedAt).toBe(first?.attemptUpdatedAt);
   });
 
   it("reclaims stale retrying leads that were claimed but not scheduled", async () => {
@@ -747,9 +985,14 @@ describe("email notification retry state", () => {
       internal.leads.claimStaleEmailNotificationRetries,
       { cutoff: now.getTime() - 5 * 60 * 1000 },
     );
+    const scheduled = await t.run(async (ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect(),
+    );
 
-    expect(claimed).toHaveLength(1);
-    expect(claimed[0]._id).toBe(leadId);
+    expect(claimed).toEqual({ retriedCount: 1 });
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0].name).toContain("sendContactEmail");
+    expect(scheduled[0].args).toEqual([expect.objectContaining({ leadId })]);
   });
 
   it("reclaims stale sending leads that timed out", async () => {
@@ -774,10 +1017,16 @@ describe("email notification retry state", () => {
       internal.leads.claimStaleEmailNotificationRetries,
       { cutoff: now.getTime() - 5 * 60 * 1000 },
     );
+    const scheduled = await t.run(async (ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect(),
+    );
 
-    expect(claimed).toHaveLength(1);
-    expect(claimed[0]._id).toBe(leadId);
-    expect(claimed[0].name).toBe("Send Timeout");
+    expect(claimed).toEqual({ retriedCount: 1 });
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0].name).toContain("sendContactEmail");
+    expect(scheduled[0].args).toEqual([
+      expect.objectContaining({ leadId, name: "Send Timeout" }),
+    ]);
   });
 
   it("keeps transient Resend responses retryable as pending", async () => {
@@ -797,12 +1046,14 @@ describe("email notification retry state", () => {
       }),
     );
 
-    await t.mutation(internal.leads.markEmailNotificationStatus, {
+    const updated = await t.mutation(internal.leads.markEmailNotificationStatus, {
       leadId,
+      attemptUpdatedAt: now.getTime(),
       status: "pending",
       error: "Transient Resend API error 500: temporarily unavailable",
     });
 
+    expect(updated).toBe(true);
     const lead = await t.run(async (ctx) => ctx.db.get(leadId));
     expect(lead?.emailNotificationStatus).toBe("pending");
     expect(lead?.emailNotificationError).toContain("Transient Resend API error");
@@ -832,8 +1083,12 @@ describe("email notification retry state", () => {
       const claimed = await t.mutation(internal.leads.claimStaleEmailNotificationRetries, {
         cutoff,
       });
-      expect(claimed).toHaveLength(1);
-      expect(claimed[0]._id).toBe(leadId);
+      expect(claimed).toEqual({ retriedCount: 1 });
+      const scheduled = await t.run(async (ctx) =>
+        ctx.db.system.query("_scheduled_functions").collect(),
+      );
+      expect(scheduled).toHaveLength(attempt);
+      expect(scheduled[attempt - 1].args).toEqual([expect.objectContaining({ leadId })]);
       const afterClaim = await t.run(async (ctx) => ctx.db.get(leadId));
       expect(afterClaim?.emailNotificationAttemptCount).toBe(attempt);
       expect(afterClaim?.emailNotificationStatus).toBe("retrying");
@@ -848,16 +1103,22 @@ describe("email notification retry state", () => {
     const exhausted = await t.mutation(internal.leads.claimStaleEmailNotificationRetries, {
       cutoff,
     });
-    expect(exhausted).toHaveLength(0);
+    expect(exhausted).toEqual({ retriedCount: 0 });
     const lead = await t.run(async (ctx) => ctx.db.get(leadId));
     expect(lead?.emailNotificationStatus).toBe("resend_error");
     expect(lead?.emailNotificationError).toBe("Gave up after 3 email retries.");
     expect(lead?.emailNotificationError).not.toContain("Email notification retry claimed.");
+    expect(
+      await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect()),
+    ).toHaveLength(3);
 
     const secondPass = await t.mutation(internal.leads.claimStaleEmailNotificationRetries, {
       cutoff,
     });
-    expect(secondPass).toHaveLength(0);
+    expect(secondPass).toEqual({ retriedCount: 0 });
+    expect(
+      await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect()),
+    ).toHaveLength(3);
   });
 
   it("exhausts a hung sending reclaim against the same retry cap", async () => {
@@ -882,7 +1143,11 @@ describe("email notification retry state", () => {
     const claimed = await t.mutation(internal.leads.claimStaleEmailNotificationRetries, {
       cutoff: now.getTime() - 5 * 60 * 1000,
     });
-    expect(claimed).toHaveLength(0);
+    expect(claimed).toEqual({ retriedCount: 0 });
+    const scheduled = await t.run(async (ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect(),
+    );
+    expect(scheduled).toHaveLength(0);
     const lead = await t.run(async (ctx) => ctx.db.get(leadId));
     expect(lead?.emailNotificationStatus).toBe("resend_error");
     expect(lead?.emailNotificationError).toBe("Gave up after 3 email retries.");
@@ -910,7 +1175,12 @@ describe("email notification retry state", () => {
     const claimed = await t.mutation(internal.leads.claimStaleEmailNotificationRetries, {
       cutoff: now.getTime() - 5 * 60 * 1000,
     });
-    expect(claimed).toHaveLength(1);
+    expect(claimed).toEqual({ retriedCount: 1 });
+    const scheduled = await t.run(async (ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect(),
+    );
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0].args).toEqual([expect.objectContaining({ leadId })]);
     const underCap = await t.run(async (ctx) => ctx.db.get(leadId));
     expect(underCap?.emailNotificationStatus).toBe("retrying");
     expect(underCap?.emailNotificationAttemptCount).toBe(3);
@@ -938,11 +1208,17 @@ describe("email notification retry state", () => {
     await t.mutation(internal.leads.claimStaleEmailNotificationRetries, {
       cutoff: now.getTime() - 5 * 60 * 1000,
     });
-    await t.mutation(internal.leads.markEmailNotificationStatus, {
+    const claimedAttempt = await t.mutation(internal.leads.claimEmailNotificationAttempt, {
       leadId,
+    });
+    expect(claimedAttempt).not.toBeNull();
+    const updated = await t.mutation(internal.leads.markEmailNotificationStatus, {
+      leadId,
+      attemptUpdatedAt: claimedAttempt!.attemptUpdatedAt,
       status: "pending",
       error: "Transient Resend API error 429: rate limited",
     });
+    expect(updated).toBe(true);
 
     const bounced = await t.run(async (ctx) => ctx.db.get(leadId));
     expect(bounced?.emailNotificationStatus).toBe("pending");
@@ -1000,7 +1276,10 @@ describe("email notification retry state", () => {
     const claimed = await t.mutation(internal.leads.claimStaleEmailNotificationRetries, {
       cutoff: now.getTime() - 5 * 60 * 1000,
     });
-    expect(claimed).toHaveLength(0);
+    expect(claimed).toEqual({ retriedCount: 0 });
+    expect(
+      await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect()),
+    ).toHaveLength(0);
   });
 
   it("retries uncapped leads in a mixed batch and exhausts the capped one", async () => {
@@ -1034,9 +1313,213 @@ describe("email notification retry state", () => {
     const claimed = await t.mutation(internal.leads.claimStaleEmailNotificationRetries, {
       cutoff: now.getTime() - 5 * 60 * 1000,
     });
-    expect(claimed).toHaveLength(1);
-    expect(claimed[0]._id).toBe(freshId);
+    expect(claimed).toEqual({ retriedCount: 1 });
+    const scheduled = await t.run(async (ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect(),
+    );
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0].args).toEqual([expect.objectContaining({ leadId: freshId })]);
     const exhausted = await t.run(async (ctx) => ctx.db.get(exhaustedId));
     expect(exhausted?.emailNotificationStatus).toBe("resend_error");
+  });
+
+  it("fences stale attempt writes against sent, newer sending, retrying, and resend_error states", async () => {
+    const now = new Date("2026-06-15T12:00:00.000Z");
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+
+    const t = convexTest(schema, modules);
+    const staleToken = now.getTime();
+
+    const cases = [
+      { status: "sent" as const, updatedAt: staleToken, error: undefined },
+      { status: "sending" as const, updatedAt: staleToken + 100, error: undefined },
+      { status: "retrying" as const, updatedAt: staleToken, error: "Email notification retry claimed." },
+      { status: "resend_error" as const, updatedAt: staleToken, error: "Gave up after 3 email retries." },
+    ];
+
+    for (const testCase of cases) {
+      const leadId = await t.run(async (ctx) =>
+        ctx.db.insert("leads", {
+          name: `Fenced ${testCase.status}`,
+          email: `fenced-${testCase.status}@example.com`,
+          description: "Stale worker must not overwrite.",
+          createdAt: staleToken,
+          emailNotificationStatus: testCase.status,
+          emailNotificationUpdatedAt: testCase.updatedAt,
+          emailNotificationError: testCase.error,
+        }),
+      );
+
+      const applied = await t.mutation(internal.leads.markEmailNotificationStatus, {
+        leadId,
+        attemptUpdatedAt: staleToken,
+        status: "pending",
+        error: "Stale worker transient failure",
+      });
+
+      expect(applied).toBe(false);
+      const lead = await t.run(async (ctx) => ctx.db.get(leadId));
+      expect(lead?.emailNotificationStatus).toBe(testCase.status);
+      expect(lead?.emailNotificationUpdatedAt).toBe(testCase.updatedAt);
+      expect(lead?.emailNotificationError).toBe(testCase.error);
+    }
+  });
+
+  it("prevents a stalled sendContactEmail attempt from overwriting a newer sent result", async () => {
+    const now = new Date("2026-06-15T12:00:00.000Z");
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    vi.stubEnv("RESEND_API_KEY", "test-key");
+    vi.stubEnv("RESEND_FROM_EMAIL", "Portfolio Contact <hello@vivekapatel.com>");
+
+    let resolveFirstFetch!: (response: Response) => void;
+    let firstFetchStarted!: () => void;
+    const firstFetchStartedPromise = new Promise<void>((resolve) => {
+      firstFetchStarted = resolve;
+    });
+    let callCount = 0;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => {
+        callCount += 1;
+        if (callCount === 1) {
+          firstFetchStarted();
+          return new Promise<Response>((resolve) => {
+            resolveFirstFetch = resolve;
+          });
+        }
+        return Promise.resolve(new Response("ok", { status: 200 }));
+      }),
+    );
+
+    const t = convexTest(schema, modules);
+    const leadId = await t.run(async (ctx) =>
+      ctx.db.insert("leads", {
+        name: "Race Condition",
+        email: "race@example.com",
+        description: "End-to-end fencing test.",
+        createdAt: now.getTime(),
+        emailNotificationStatus: "pending",
+        emailNotificationUpdatedAt: now.getTime(),
+      }),
+    );
+
+    const actionArgs = {
+      leadId,
+      name: "Race Condition",
+      email: "race@example.com",
+      description: "End-to-end fencing test.",
+    };
+
+    const firstAttempt = t.action(internal.leads.sendContactEmail, actionArgs);
+    await firstFetchStartedPromise;
+
+    // Move wall clock past the stale-attempt window without firing the first attempt's timer yet.
+    vi.setSystemTime(now.getTime() + 6 * 60 * 1000);
+    await t.action(internal.leads.sendContactEmail, actionArgs);
+
+    const afterSecond = await t.run(async (ctx) => ctx.db.get(leadId));
+    expect(afterSecond?.emailNotificationStatus).toBe("sent");
+
+    // Stalled first attempt now returns a transient 500 and must be rejected by the fence.
+    resolveFirstFetch(new Response("upstream failure", { status: 500 }));
+    await firstAttempt;
+
+    const finalLead = await t.run(async (ctx) => ctx.db.get(leadId));
+    expect(finalLead?.emailNotificationStatus).toBe("sent");
+    expect(finalLead?.emailNotificationError).toBeUndefined();
+  });
+
+  it("advances retry timestamps monotonically even when given an explicit future cutoff", async () => {
+    const now = new Date("2026-06-15T12:00:00.000Z");
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+
+    const t = convexTest(schema, modules);
+    const aheadUpdatedAt = now.getTime() + 5_000;
+    const leadId = await t.run(async (ctx) =>
+      ctx.db.insert("leads", {
+        name: "Future Cutoff",
+        email: "future-cutoff@example.com",
+        description: "Timestamp must advance monotonically.",
+        createdAt: now.getTime(),
+        emailNotificationStatus: "sending",
+        emailNotificationUpdatedAt: aheadUpdatedAt,
+      }),
+    );
+
+    const result = await t.mutation(internal.leads.claimStaleEmailNotificationRetries, {
+      cutoff: aheadUpdatedAt + 1_000,
+    });
+
+    expect(result).toEqual({ retriedCount: 1 });
+    const lead = await t.run(async (ctx) => ctx.db.get(leadId));
+    expect(lead?.emailNotificationStatus).toBe("retrying");
+    expect(lead?.emailNotificationUpdatedAt).toBe(aheadUpdatedAt + 1);
+  });
+
+  it("uses the default stale cutoff when called with {} and schedules nothing for exhausted leads", async () => {
+    const now = new Date("2026-06-15T12:00:00.000Z");
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+
+    const t = convexTest(schema, modules);
+    const staleTime = now.getTime() - 6 * 60 * 1000;
+    const freshTime = now.getTime() - 4 * 60 * 1000;
+
+    const [staleLeadId, freshLeadId, exhaustedLeadId] = await t.run(async (ctx) => {
+      const stale = await ctx.db.insert("leads", {
+        name: "Stale Default Cutoff",
+        email: "stale-default@example.com",
+        description: "Should be retried with default cutoff.",
+        createdAt: staleTime,
+        emailNotificationStatus: "pending",
+        emailNotificationUpdatedAt: staleTime,
+      });
+      const fresh = await ctx.db.insert("leads", {
+        name: "Fresh Lead",
+        email: "fresh-default@example.com",
+        description: "Not stale yet.",
+        createdAt: freshTime,
+        emailNotificationStatus: "pending",
+        emailNotificationUpdatedAt: freshTime,
+      });
+      const exhausted = await ctx.db.insert("leads", {
+        name: "Exhausted Lead",
+        email: "exhausted-default@example.com",
+        description: "Reached max retries.",
+        createdAt: staleTime,
+        emailNotificationStatus: "pending",
+        emailNotificationUpdatedAt: staleTime,
+        emailNotificationAttemptCount: 3,
+      });
+      return [stale, fresh, exhausted];
+    });
+
+    const first = await t.mutation(internal.leads.claimStaleEmailNotificationRetries, {});
+    const second = await t.mutation(internal.leads.claimStaleEmailNotificationRetries, {});
+
+    expect(first).toEqual({ retriedCount: 1 });
+    expect(second).toEqual({ retriedCount: 0 });
+
+    const scheduled = await t.run(async (ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect(),
+    );
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0].name).toContain("sendContactEmail");
+    expect(scheduled[0].args).toEqual([expect.objectContaining({ leadId: staleLeadId })]);
+
+    const [staleLead, freshLead, exhaustedLead] = await t.run(async (ctx) =>
+      Promise.all([
+        ctx.db.get(staleLeadId),
+        ctx.db.get(freshLeadId),
+        ctx.db.get(exhaustedLeadId),
+      ]),
+    );
+    expect(staleLead?.emailNotificationStatus).toBe("retrying");
+    expect(freshLead?.emailNotificationStatus).toBe("pending");
+    expect(exhaustedLead?.emailNotificationStatus).toBe("resend_error");
   });
 });
