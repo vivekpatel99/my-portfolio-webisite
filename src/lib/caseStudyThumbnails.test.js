@@ -2,7 +2,11 @@
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 import { caseStudyThumbnailRegistry as buildRegistry } from '../../publication/case-study-derivatives.js';
-import { caseStudyDisplaySrc, galleryThumbnailSrc } from './caseStudyThumbnails.js';
+import {
+  caseStudyDisplaySrc,
+  caseStudyThumbnailRegistry as browserRegistry,
+  galleryThumbnailSrc,
+} from './caseStudyThumbnails.js';
 
 describe('case-study browser derivatives', () => {
   it('bundles browser helpers without build-only digests', async () => {
@@ -16,6 +20,10 @@ describe('case-study browser derivatives', () => {
     // Full hashes in content-addressed image filenames are public URLs.
     const withoutFilenames = result.outputFiles[0].text.replace(/\/assets\/case-studies\/[^"'\s]+/g, '');
     expect(withoutFilenames.match(/[a-f0-9]{64}/gi) ?? []).toEqual([]);
+  });
+
+  it('registers exactly the same sources in the browser and build registries', () => {
+    expect(Object.keys(browserRegistry).sort()).toEqual(Object.keys(buildRegistry).sort());
   });
 
   it('resolves every reviewed browser URL to the derivative validated by the build', () => {

@@ -25,7 +25,7 @@ Change `HOURLY_RATE_EUR` in `src/config/pricing.js`. The hero, service offers, s
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start Vite on port `3000`. |
-| `npm run build` | Generate `public/sitemap.xml`, build with Vite, then generate static route HTML under `dist/`. |
+| `npm run build` | Verify case-study display images, build with Vite, generate `dist/sitemap.xml`, then generate static route HTML under `dist/`. |
 | `npm run preview` | Preview the production build on port `3000`. |
 | `npm test` | Run Vitest unit tests, including Convex tests through `convex-test`. |
 | `npm run qa:seo` | Check route SEO metadata for preview and production targets. |
@@ -212,7 +212,7 @@ SEO is handled in several layers:
 - Base meta tags and JSON-LD live in `index.html`.
 - Runtime route tags are emitted by `src/lib/seo.js`.
 - Route SEO data lives in `src/lib/seoConfig.js`.
-- `tools/generate-sitemap.js` writes `public/sitemap.xml` for `https://www.vivekapatel.com`.
+- `tools/generate-sitemap.js` writes `dist/sitemap.xml` for `https://www.vivekapatel.com`.
 - `tools/generate-static-route-html.js` rewrites route-specific SEO tags into `dist/<route>/index.html` after the Vite build.
 
 Do not replace `npm run build` with plain `vite build` in deploy or CI, because that skips sitemap and static route HTML generation.
