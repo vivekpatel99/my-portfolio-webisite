@@ -42,6 +42,31 @@ describe("validateLeadInput", () => {
     expectInvalidLeadInput(input);
   });
 
+  it.each([
+    ['name', 'n'.repeat(MAX_RAW_NAME_LENGTH + 1), 'Full name must be 200 characters or fewer.'],
+    ['name', `${'n'.repeat(200)} ${'n'.repeat(MAX_RAW_NAME_LENGTH - 200)}`, 'Full name must be 200 characters or fewer.'],
+    ['email', `${'a'.repeat(MAX_RAW_EMAIL_LENGTH)}@b.cd`, 'Email address must be 254 characters or fewer.'],
+    ['description', 'd'.repeat(MAX_RAW_DESCRIPTION_LENGTH + 1), 'Project description must be 5000 characters or fewer.'],
+    ['description', `${'d'.repeat(5000)} ${'d'.repeat(MAX_RAW_DESCRIPTION_LENGTH - 5000)}`, 'Project description must be 5000 characters or fewer.'],
+  ])('omits surrounding-whitespace hint for oversized raw %s without leading or trailing whitespace', (field, value, message) => {
+    const input = { ...validInput, [field]: value };
+    expect(validateContactFields(input)).toEqual({ ok: false, errors: { [field]: message } });
+    expectInvalidLeadInput(input);
+  });
+
+  it.each([
+    ['name', ` ${'n'.repeat(MAX_RAW_NAME_LENGTH)}`, 'Full name must be 200 characters or fewer. Remove extra surrounding whitespace.'],
+    ['name', `${'n'.repeat(MAX_RAW_NAME_LENGTH)} `, 'Full name must be 200 characters or fewer. Remove extra surrounding whitespace.'],
+    ['email', ` ${'a'.repeat(MAX_RAW_EMAIL_LENGTH - 5)}@b.cd`, 'Email address must be 254 characters or fewer. Remove extra surrounding whitespace.'],
+    ['email', `${'a'.repeat(MAX_RAW_EMAIL_LENGTH - 5)}@b.cd\t`, 'Email address must be 254 characters or fewer. Remove extra surrounding whitespace.'],
+    ['description', `\n${'d'.repeat(MAX_RAW_DESCRIPTION_LENGTH)}`, 'Project description must be 5000 characters or fewer. Remove extra surrounding whitespace.'],
+    ['description', `${'d'.repeat(MAX_RAW_DESCRIPTION_LENGTH)} `, 'Project description must be 5000 characters or fewer. Remove extra surrounding whitespace.'],
+  ])('appends surrounding-whitespace hint for oversized raw %s with leading or trailing whitespace', (field, value, message) => {
+    const input = { ...validInput, [field]: value };
+    expect(validateContactFields(input)).toEqual({ ok: false, errors: { [field]: message } });
+    expectInvalidLeadInput(input);
+  });
+
   it('accepts normalized boundary values with CRLF, tabs, case, and surrounding whitespace', () => {
     const input = {
       name: `  ${'n'.repeat(MAX_NAME_LENGTH)}  `,

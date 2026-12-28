@@ -81,6 +81,17 @@ function hasValidLength(value: string, minimum: number, maximum: number) {
   return value.length >= minimum && value.length <= maximum;
 }
 
+function hasSurroundingWhitespace(value: string) {
+  return value.length > 0 && (value[0].trim() === "" || value[value.length - 1].trim() === "");
+}
+
+function getRawLengthError(label: string, maxLength: number, rawValue: string) {
+  const base = `${label} must be ${maxLength} characters or fewer.`;
+  return hasSurroundingWhitespace(rawValue)
+    ? `${base} Remove extra surrounding whitespace.`
+    : base;
+}
+
 function getBudgetError(budget: string | undefined) {
   if (
     budget !== undefined &&
@@ -123,7 +134,7 @@ export function validateContactFields(input: ContactLeadInput): ContactLeadValid
   const errors: ContactLeadFieldErrors = {};
 
   if (input.name.length > MAX_RAW_NAME_LENGTH) {
-    errors.name = `Full name must be ${MAX_NAME_LENGTH} characters or fewer. Remove extra surrounding whitespace.`;
+    errors.name = getRawLengthError("Full name", MAX_NAME_LENGTH, input.name);
   } else if (name.length < MIN_NAME_LENGTH) {
     errors.name = "Name is required.";
   } else if (name.length > MAX_NAME_LENGTH) {
@@ -133,7 +144,7 @@ export function validateContactFields(input: ContactLeadInput): ContactLeadValid
   }
 
   if (input.email.length > MAX_RAW_EMAIL_LENGTH) {
-    errors.email = `Email address must be ${MAX_EMAIL_LENGTH} characters or fewer. Remove extra surrounding whitespace.`;
+    errors.email = getRawLengthError("Email address", MAX_EMAIL_LENGTH, input.email);
   } else if (!email) {
     errors.email = "Email is required.";
   } else if (email.length > MAX_EMAIL_LENGTH) {
@@ -146,7 +157,7 @@ export function validateContactFields(input: ContactLeadInput): ContactLeadValid
   if (budgetError) errors.budget = budgetError;
 
   if (input.description.length > MAX_RAW_DESCRIPTION_LENGTH) {
-    errors.description = `Project description must be ${MAX_DESCRIPTION_LENGTH} characters or fewer. Remove extra surrounding whitespace.`;
+    errors.description = getRawLengthError("Project description", MAX_DESCRIPTION_LENGTH, input.description);
   } else if (description.length < MIN_DESCRIPTION_LENGTH) {
     errors.description = "Project description is required.";
   } else if (description.length > MAX_DESCRIPTION_LENGTH) {
