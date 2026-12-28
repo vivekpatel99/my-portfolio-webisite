@@ -95,7 +95,7 @@ for (const viewport of viewports) {
     await opener.press('ArrowRight');
     await expect(page.locator('.case-gallery-count').first()).toHaveText(`2 of ${collectGalleryImages(getCaseStudyBySlug('invoice-ocr-extraction')).length}`);
     await opener.press('Enter');
-    const dialog = page.getByRole('dialog');
+    const dialog = page.getByRole('dialog', { name: 'Enlarged case study images' });
     await expect(dialog).toBeVisible();
     await expect.poll(() => dialog.locator('.case-gallery-viewport img').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
     await expectClearLabel(dialog, dialog.locator('.case-gallery-stage'));

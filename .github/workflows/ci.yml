@@ -172,17 +172,18 @@ jobs:
     needs: production-build
     strategy:
       fail-fast: false
-      # Count-based sharding would put every WebKit test on the last leg. Shard
-      # each browser family separately, weighted by measured cost: Chromium has
-      # 4x the tests at ~0.7s each, WebKit ~1.3s each.
+      # Shard each browser separately so slower WebKit tests are spread
+      # across four runners without adding another Chromium job.
       matrix:
         include:
           - { browser: chromium, shard: 1, shards: 4 }
           - { browser: chromium, shard: 2, shards: 4 }
           - { browser: chromium, shard: 3, shards: 4 }
           - { browser: chromium, shard: 4, shards: 4 }
-          - { browser: webkit, shard: 1, shards: 2 }
-          - { browser: webkit, shard: 2, shards: 2 }
+          - { browser: webkit, shard: 1, shards: 4 }
+          - { browser: webkit, shard: 2, shards: 4 }
+          - { browser: webkit, shard: 3, shards: 4 }
+          - { browser: webkit, shard: 4, shards: 4 }
     runs-on: ubuntu-latest
     container: mcr.microsoft.com/playwright:v1.60.0-noble
     timeout-minutes: 15
@@ -228,7 +229,9 @@ jobs:
           done
 
           curl --fail --silent --show-error "$QA_PREVIEW_URL" >/dev/null
-          npm run qa:seo
+          if [[ "${{ matrix.browser }}" == "chromium" && "${{ matrix.shard }}" == "1" ]]; then
+            npm run qa:seo
+          fi
           npm run qa:playwright:ci:${{ matrix.browser }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }}
       - name: Reconstruct sanitized passive QA artifacts
         id: sanitize-qa-artifacts
