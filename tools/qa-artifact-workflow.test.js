@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { suites } from './run-regression-qa.js';
+import { selectedSuites, suites } from './run-regression-qa.js';
 
 const workflow = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
 const stepsFor = (job) => workflow.jobs[job].steps;
@@ -144,13 +144,21 @@ describe('parallel CI and sanitized QA artifacts', () => {
     expect(upload.with['retention-days']).toBe(7);
   });
 
-  it('runs the hand regression suites from one script, in matrix order, against the shared build', () => {
+  it('covers every regression suite exactly once across four jobs sharing the validated build', () => {
     const job = workflow.jobs['regression-qa'];
     expect(job.needs).toBe('production-build');
     expect(job.strategy['fail-fast']).toBe(false);
-    expect(job.strategy.matrix.suite).toEqual(suites.map((suite) => suite.name));
+    const groups = job.strategy.matrix.suites;
+    expect(groups).toHaveLength(4);
+    const scheduled = groups.flatMap(group => selectedSuites(['--suites', group]));
+    // Each whole suite or each of its disjoint Playwright shards must appear once.
+    const expected = suites.flatMap(({ name }) => name === 'consent-layout'
+      ? ['consent-layout:1/2', 'consent-layout:2/2'] : [name]);
+    expect(scheduled.map(({ name, shard }) => shard ? `${name}:${shard}` : name).sort()).toEqual(expected.sort());
+    const download = job.steps.find(step => step.uses === 'actions/download-artifact@v4');
+    expect(download.with.name).toBe('production-dist');
     expect(namedStep('regression-qa', 'Run regression QA').run)
-      .toBe('node tools/run-regression-qa.js --suite ${{ matrix.suite }}');
+      .toBe('node tools/run-regression-qa.js --suites "${{ matrix.suites }}"');
     expect(namedStep('lint', 'Run ESLint').run).toBe('npm run lint');
     expect(workflow.jobs.lint.needs).toBeUndefined();
   });

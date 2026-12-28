@@ -19,6 +19,9 @@ for (const route of ['/', '/case-studies/', '/contact/']) {
       };
     });
     await page.goto(route);
+    // Both static HTML and the lazy fallback have an h1. Wait for the live
+    // contact form so the heading tree cannot be replaced during the axe scan.
+    if (route === '/contact/') await expect(page.locator('#main-content form')).toBeVisible();
     await expect(page.locator('h1')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     await page.addScriptTag({ path: process.env.QA_AXE_PATH });

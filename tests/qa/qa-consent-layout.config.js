@@ -13,7 +13,8 @@ export default defineConfig({
   outputDir: path.join(outputDir, 'results'),
   reporter: [['list'], ['json', { outputFile: path.join(outputDir, 'report.json') }]],
   timeout: 90000,
-  workers: 1,
+  fullyParallel: Boolean(process.env.CI),
+  workers: process.env.CI ? 4 : 1,
   use: { baseURL, serviceWorkers: 'block', screenshot: 'off', trace: 'off', video: 'off' },
   projects: [
     { name: 'consent-chromium', use: { browserName: 'chromium' } },

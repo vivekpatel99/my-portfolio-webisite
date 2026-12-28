@@ -10,7 +10,11 @@ process.env.QA_LOCAL_ONLY = '1';
 process.env.QA_ENTRY_OUTPUT_DIR ||= mkdtempSync(path.join(os.tmpdir(), 'portfolio-entry-qa-'));
 const outputDir = process.env.QA_ENTRY_OUTPUT_DIR;
 export default defineConfig({
-  testDir: '.', testMatch: 'qa-entry-bundle.spec.js', workers: 1,
+  testDir: '.',
+  testMatch: 'qa-entry-bundle.spec.js',
+  // The fixed entrance wait precedes geometry checks, with no elapsed-time budget.
+  fullyParallel: Boolean(process.env.CI),
+  workers: process.env.CI ? 4 : 1,
   timeout: 240_000, expect: { timeout: 10_000 },
   outputDir: path.join(outputDir, 'results'),
   reporter: [['list'], ['json', { outputFile: path.join(outputDir, 'results.json') }]],

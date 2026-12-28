@@ -7,7 +7,7 @@ import { assertLoopbackPreviewUrl } from '../tests/qa/qa-local-only.js';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const previewUrl = process.env.QA_PREVIEW_URL || 'http://127.0.0.1:3000';
 
-/** Hand-run Playwright configs, in the same order as the CI matrix. */
+/** Hand-run Playwright configs, in local execution order. */
 export const suites = [
   { name: 'action-family', script: 'qa:action-family', urlEnv: 'QA_ACTION_BASE_URL' },
   { name: 'budget', script: 'qa:budget', urlEnv: 'QA_BUDGET_BASE_URL' },
@@ -42,7 +42,7 @@ function run(args, env) {
     const child = spawn('npm', args, {
       cwd: repoRoot,
       stdio: 'inherit',
-      env: { ...process.env, CI: process.env.CI || 'true', QA_LOCAL_ONLY: '1', ...env },
+      env: { ...process.env, ...env },
     });
     child.once('error', reject);
     child.on('exit', (code) => {
@@ -64,25 +64,39 @@ async function ensurePreview() {
   });
 }
 
-function selectedSuites(argv) {
-  const names = [];
-  for (let index = 0; index < argv.length; index += 1) {
-    if (argv[index] !== '--suite') continue;
-    names.push(argv[index + 1]);
-    index += 1;
+export function selectedSuites(argv) {
+  if (!argv.length) return suites;
+  const selections = [];
+  for (let index = 0; index < argv.length; index += 2) {
+    const flag = argv[index];
+    if (flag !== '--suite' && flag !== '--suites') throw new Error(`Unknown option "${flag}"`);
+    const value = argv[index + 1];
+    if (!value) throw new Error(`Missing value for ${flag}`);
+    selections.push(...(flag === '--suites' ? value.split(',') : [value]));
   }
-  if (!names.length) return suites;
-  return names.map((name) => {
+  const seen = new Set();
+  return selections.map((selection) => {
+    const [name, shard, extra] = selection.trim().split(':');
     const suite = suites.find((candidate) => candidate.name === name);
     if (!suite) throw new Error(`Unknown regression suite "${name}". Known: ${suites.map((item) => item.name).join(', ')}`);
+    if (seen.has(name)) throw new Error(`Duplicate regression suite "${name}"`);
+    seen.add(name);
+    if (shard !== undefined) {
+      if (name !== 'consent-layout' || !['1/2', '2/2'].includes(shard) || extra !== undefined) {
+        throw new Error(`Invalid regression shard "${selection}"`);
+      }
+      return { ...suite, shard };
+    }
     return suite;
   });
 }
 
-export async function runRegressionQa(argv = process.argv.slice(2)) {
-  const preview = await ensurePreview();
+export async function runRegressionQa(argv = process.argv.slice(2), { startPreview = ensurePreview, runSuite = run } = {}) {
+  const selected = selectedSuites(argv);
+  const preview = await startPreview();
+  const failures = [];
   try {
-    for (const suite of selectedSuites(argv)) {
+    for (const suite of selected) {
       const env = {
         QA_LOCAL_ONLY: '1',
         QA_PREVIEW_URL: previewUrl,
@@ -91,9 +105,17 @@ export async function runRegressionQa(argv = process.argv.slice(2)) {
         QA_ARTIFACT_SAFE_MODE: '1',
         [suite.urlEnv]: previewUrl,
       };
+      const args = ['run', suite.script];
+      if (suite.shard) args.push('--', `--shard=${suite.shard}`);
       console.log(`\n== regression ${suite.name} ==`);
-      await run(['run', suite.script], env);
+      try {
+        await runSuite(args, env);
+      } catch (error) {
+        // Keep the other suites in a packed job independent, as in the matrix.
+        failures.push(error.message);
+      }
     }
+    if (failures.length) throw new Error(failures.join('\n'));
   } finally {
     await preview?.close();
   }

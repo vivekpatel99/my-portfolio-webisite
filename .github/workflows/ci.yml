@@ -349,18 +349,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite:
-          - action-family
-          - budget
-          - color-scheme
-          - consent-layout
-          - contact-social-targets
-          - entry-bundle
-          - footer-targets
-          - navigation-ctas
-          - route-metadata
-          - semantics
-          - typography
+        # The first consent shard includes the Chromium-only cold CLS runs.
+        # Pack the lighter WebKit shard with entry-bundle. Each group shares a preview.
+        suites:
+          - consent-layout:1/2
+          - consent-layout:2/2,entry-bundle,contact-social-targets,route-metadata
+          - semantics,typography,navigation-ctas
+          - footer-targets,color-scheme,budget,action-family
     runs-on: ubuntu-latest
     container: mcr.microsoft.com/playwright:v1.60.0-noble
     timeout-minutes: 30
@@ -389,7 +384,7 @@ jobs:
           QA_PREVIEW_URL: http://127.0.0.1:3000
           QA_LOCAL_ONLY: "1"
           QA_ARTIFACT_SAFE_MODE: "1"
-        run: node tools/run-regression-qa.js --suite ${{ matrix.suite }}
+        run: node tools/run-regression-qa.js --suites "${{ matrix.suites }}"
   test-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -12,7 +12,8 @@ const outputDir = process.env.QA_BUDGET_OUTPUT_DIR || fs.mkdtempSync(path.join(o
 export default defineConfig({
   testDir: '.',
   testMatch: 'qa-budget.spec.js',
-  workers: 1,
+  fullyParallel: Boolean(process.env.CI),
+  workers: process.env.CI ? 4 : 1,
   timeout: 40_000,
   use: { baseURL, serviceWorkers: 'block', screenshot: 'off', trace: 'off', video: 'off' },
   outputDir: path.join(outputDir, 'test-results'),

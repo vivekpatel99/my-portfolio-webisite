@@ -96,11 +96,25 @@ checks only commits added by the pull request or push. Older history is outside
 that range. Contact lifecycle QA is split into three
 test-level shards. `npm run lint` is ESLint (flat config). `npm run verify` runs
 lint, unit tests, the production build, and `npm run qa:regressions` in that
-order; CI runs the same scripts as separate jobs. Regression QA is one matrix
-leg per hand-run Playwright config (action-family, budget, color-scheme,
-consent-layout, contact-social-targets, entry-bundle, footer-targets,
-navigation-ctas, route-metadata, semantics, typography) against the shared
-production bundle. Apache service-route QA and six passive browser QA shards
+order; CI runs the same scripts as separate jobs.
+
+Regression QA runs all 11 Playwright configs in four jobs against the validated
+production bundle. Each job starts one loopback Vite preview and runs its suites
+in sequence. A failed suite fails the job after the remaining suites run.
+CI uses four workers per suite with test-level parallelism. Local runs retain
+the one- or two-worker defaults unless `CI` is set.
+
+- Consent layout shard 1 of 2 includes the Chromium-only cold layout-shift checks.
+- Consent layout shard 2 of 2 runs with entry-bundle, contact-social-targets and route-metadata.
+- Semantics runs with typography and navigation-ctas.
+- Footer-targets runs with color-scheme, budget and action-family.
+
+After building, run `npm run qa:regressions` for all suites or use
+`CI=1 npm run qa:regressions -- --suites consent-layout:2/2,entry-bundle`
+to run a subset. Only the consent suite receives the Playwright shard argument.
+Repeated `--suite name` flags still work.
+
+Apache service-route QA and six passive browser QA shards
 (four Chromium, two WebKit) consume the same validated production build, whose archive preserves hidden
 deployment files such as `.htaccess`. Each shard publishes its
 own reconstructed, sanitized JSON
