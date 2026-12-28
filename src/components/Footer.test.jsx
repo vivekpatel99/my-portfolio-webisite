@@ -78,4 +78,23 @@ describe('Footer Registration Strip', () => {
 
     expect(screen.getByText(/ALL RIGHTS RESERVED/i)).toBeTruthy();
   });
+
+  it('omits overridden hex text and hover color classes from detection-text-action controls', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <Footer />
+      </MemoryRouter>,
+    );
+
+    const actions = [...container.querySelectorAll('.detection-text-action')];
+    expect(actions.length).toBeGreaterThan(0);
+    for (const action of actions) {
+      const classes = [...action.classList];
+      expect(classes.some((name) => /^text-\[#/.test(name))).toBe(false);
+      expect(classes.some((name) => /^hover:text-\[#/.test(name))).toBe(false);
+    }
+
+    const copyright = screen.getByText(/ALL RIGHTS RESERVED/i);
+    expect(copyright.classList.contains('text-[#9ca3af]')).toBe(true);
+  });
 });

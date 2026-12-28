@@ -244,4 +244,40 @@ describe('RouteErrorBoundary', () => {
     });
   });
 
+  it('disconnects the recovery MutationObserver when Retry fails and re-enters the error fallback', async () => {
+    renderApp('/lazy-recoverable');
+    await screen.findByRole('heading', { level: 1, name: ROUTE_ERROR_HEADING });
+
+    const main = document.getElementById('main-content');
+    const recoveryObservers = [];
+    const disconnectedObservers = [];
+    const originalObserve = MutationObserver.prototype.observe;
+    const originalDisconnect = MutationObserver.prototype.disconnect;
+
+    vi.spyOn(MutationObserver.prototype, 'observe').mockImplementation(function observe(target, options) {
+      if (target === main) recoveryObservers.push(this);
+      return originalObserve.call(this, target, options);
+    });
+    vi.spyOn(MutationObserver.prototype, 'disconnect').mockImplementation(function disconnect() {
+      disconnectedObservers.push(this);
+      return originalDisconnect.call(this);
+    });
+
+    // First failed Retry: observer attaches to #main-content while Suspense loads, then disconnects on re-entering error state.
+    await act(async () => {
+      screen.getByRole('button', { name: 'Retry' }).click();
+    });
+    await screen.findByRole('heading', { level: 1, name: ROUTE_ERROR_HEADING });
+    expect(recoveryObservers).toHaveLength(1);
+    expect(disconnectedObservers).toContain(recoveryObservers[0]);
+
+    // Repeated failed Retry: still disconnects without leaking observers.
+    await act(async () => {
+      screen.getByRole('button', { name: 'Retry' }).click();
+    });
+    await screen.findByRole('heading', { level: 1, name: ROUTE_ERROR_HEADING });
+    expect(recoveryObservers).toHaveLength(2);
+    expect(disconnectedObservers).toContain(recoveryObservers[1]);
+  });
+
 });

@@ -43,6 +43,7 @@ const ScrollToTop = () => {
         if (error instanceof URIError) return undefined;
         throw error;
       }
+      if (!id) return undefined;
       let attempts = 0;
       const intervalId = window.setInterval(() => {
         const target = document.getElementById(id);

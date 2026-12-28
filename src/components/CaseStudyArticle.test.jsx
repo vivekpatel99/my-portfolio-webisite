@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -75,5 +76,139 @@ describe('case study internal navigation', () => {
     unmount();
     render(<MemoryRouter><CaseStudyArticle story={story} /></MemoryRouter>);
     expect(screen.queryByText('In progress', { exact: true })).toBeNull();
+  });
+});
+
+describe('case study article image pruning and styling', () => {
+  const imageNode = (src) => ({ type: 'image', src, alt: `Alt for ${src}` });
+
+  it('prunes nested orphaned headings and adjacent image-only paragraphs while preserving inline spacing and required section headings', () => {
+    const articleStory = {
+      ...story,
+      sections: [
+        {
+          key: 'problem',
+          heading: 'The problem',
+          nodes: [
+            { type: 'heading', level: 3, children: [{ type: 'text', value: 'Orphaned outer heading' }] },
+            { type: 'heading', level: 4, children: [{ type: 'text', value: 'Orphaned inner heading' }] },
+            {
+              type: 'paragraph',
+              children: [imageNode('/first.png'), { type: 'text', value: '\n' }, imageNode('/second.png')],
+            },
+            {
+              type: 'paragraph',
+              children: [imageNode('/third.png'), { type: 'break' }, imageNode('/fourth.png')],
+            },
+            { type: 'heading', level: 3, children: [{ type: 'text', value: 'Kept outer heading' }] },
+            { type: 'heading', level: 4, children: [{ type: 'text', value: 'Kept inner heading' }] },
+            {
+              type: 'paragraph',
+              children: [
+                { type: 'strong', children: [{ type: 'text', value: 'Alpha' }] },
+                { type: 'text', value: ' ' },
+                { type: 'code', value: 'beta' },
+              ],
+            },
+          ],
+        },
+        {
+          key: 'outcome',
+          heading: 'The outcome',
+          nodes: [
+            { type: 'heading', level: 3, children: [{ type: 'text', value: 'Trailing outer heading' }] },
+            { type: 'heading', level: 4, children: [{ type: 'text', value: 'Trailing inner heading' }] },
+            { type: 'paragraph', children: [imageNode('/fifth.png')] },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(<MemoryRouter><CaseStudyArticle story={articleStory} /></MemoryRouter>);
+
+    expect(screen.getByRole('heading', { level: 2, name: 'The problem' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'The outcome' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Orphaned outer heading' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Orphaned inner heading' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Trailing outer heading' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Trailing inner heading' })).toBeNull();
+    expect(screen.getByRole('heading', { level: 3, name: 'Kept outer heading' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 4, name: 'Kept inner heading' })).toBeTruthy();
+
+    const sectionParagraphs = [...container.querySelectorAll('.case-study-sections p')];
+    expect(sectionParagraphs).toHaveLength(1);
+    expect(sectionParagraphs[0].textContent).toBe('Alpha beta');
+  });
+
+  it('prunes orphaned headings recursively inside blockquotes and list items', () => {
+    const articleStory = {
+      ...story,
+      sections: [
+        {
+          key: 'built',
+          heading: 'What I built',
+          nodes: [
+            { type: 'heading', level: 3, children: [{ type: 'text', value: 'Heading before empty quote' }] },
+            {
+              type: 'blockquote',
+              children: [
+                { type: 'heading', level: 4, children: [{ type: 'text', value: 'Quote outer orphan' }] },
+                { type: 'heading', level: 5, children: [{ type: 'text', value: 'Quote inner orphan' }] },
+                { type: 'paragraph', children: [imageNode('/quote-only.png')] },
+              ],
+            },
+            { type: 'heading', level: 3, children: [{ type: 'text', value: 'Retained quote section' }] },
+            {
+              type: 'blockquote',
+              children: [
+                { type: 'paragraph', children: [{ type: 'text', value: 'Kept quote copy.' }] },
+                { type: 'heading', level: 4, children: [{ type: 'text', value: 'Trailing quote orphan' }] },
+                { type: 'paragraph', children: [imageNode('/quote-trailing.png')] },
+              ],
+            },
+            {
+              type: 'list',
+              ordered: false,
+              items: [
+                {
+                  type: 'listItem',
+                  children: [
+                    { type: 'heading', level: 4, children: [{ type: 'text', value: 'List item image-only orphan' }] },
+                    { type: 'paragraph', children: [imageNode('/list-only.png')] },
+                  ],
+                },
+                {
+                  type: 'listItem',
+                  children: [
+                    { type: 'paragraph', children: [{ type: 'text', value: 'Kept list copy.' }] },
+                    { type: 'heading', level: 4, children: [{ type: 'text', value: 'Trailing list orphan' }] },
+                    { type: 'paragraph', children: [imageNode('/list-trailing.png')] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(<MemoryRouter><CaseStudyArticle story={articleStory} /></MemoryRouter>);
+
+    expect(screen.queryByRole('heading', { name: 'Heading before empty quote' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Quote outer orphan' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Quote inner orphan' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Trailing quote orphan' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'List item image-only orphan' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Trailing list orphan' })).toBeNull();
+    expect(container.querySelectorAll('.case-study-sections blockquote')).toHaveLength(1);
+    expect(screen.getByText('Kept quote copy.')).toBeTruthy();
+    expect(container.querySelectorAll('.case-study-sections li')).toHaveLength(1);
+    expect(screen.getByText('Kept list copy.')).toBeTruthy();
+  });
+
+  it('excludes .related-work-link from article prose link hover and focus-visible rules', () => {
+    const css = readFileSync('src/components/CaseStudyArticle.css', 'utf8');
+    expect(css).toContain('.case-study-article a:not(.detection-action):not(.detection-text-action):not(.related-work-link):hover');
+    expect(css).toContain('.case-study-article a:not(.detection-action):not(.detection-text-action):not(.related-work-link):focus-visible');
   });
 });

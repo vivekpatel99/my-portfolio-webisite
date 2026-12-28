@@ -135,6 +135,31 @@ describe("Contact form", () => {
     expect(source.tabIndex).toBe(0);
   });
 
+  it('marks custom platform icons aria-hidden and omits target/rel on mailto links', () => {
+    const { container } = render(<Contact />);
+
+    for (const url of [socialLinks.upwork, socialLinks.freelancer, socialLinks.freelancerMap]) {
+      const link = container.querySelector(`a.detection-action[href="${url}"]`);
+      expect(link, url).toBeTruthy();
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(link.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    }
+
+    const emailPlatformLink = container.querySelector(`a.detection-action[href="${socialLinks.emailHref}"]`);
+    expect(emailPlatformLink).toBeTruthy();
+    expect(emailPlatformLink.hasAttribute('target')).toBe(false);
+    expect(emailPlatformLink.hasAttribute('rel')).toBe(false);
+    expect(emailPlatformLink.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+
+    const allMailtoLinks = [...container.querySelectorAll('a[href^="mailto:"]')];
+    expect(allMailtoLinks.length).toBeGreaterThanOrEqual(2);
+    allMailtoLinks.forEach((link) => {
+      expect(link.hasAttribute('target')).toBe(false);
+      expect(link.hasAttribute('rel')).toBe(false);
+    });
+  });
+
   it('localizes German validation and range labels while submitting the canonical budget value', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/de/contact/']}>

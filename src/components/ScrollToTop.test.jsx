@@ -289,4 +289,49 @@ describe('ScrollToTop', () => {
     expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(target);
   });
+
+  it('short-circuits a bare # fragment on cold load without polling getElementById("")', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    const setInterval = vi.spyOn(window, 'setInterval');
+    const getElementById = vi.spyOn(document, 'getElementById');
+
+    renderAt({ pathname: '/', hash: '#' });
+    act(() => vi.advanceTimersByTime(2200));
+    runFrame();
+
+    expect(setInterval).not.toHaveBeenCalled();
+    expect(getElementById).not.toHaveBeenCalledWith('');
+    expect(vi.getTimerCount()).toBe(0);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(window.HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('short-circuits a bare # fragment on SPA navigation without polling getElementById("")', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    const setInterval = vi.spyOn(window, 'setInterval');
+    const getElementById = vi.spyOn(document, 'getElementById');
+
+    // navigate() normalizes a bare '#' to '', so reach it through a history entry instead.
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/', hash: '#' }, '/contact']} initialIndex={1}>
+        <ScrollToTop />
+        <NavigateProbe />
+      </MemoryRouter>,
+    );
+    scrollTo.mockClear();
+    setInterval.mockClear();
+    getElementById.mockClear();
+
+    act(() => navigate(-1));
+    act(() => vi.advanceTimersByTime(2200));
+    runFrame();
+
+    expect(setInterval).not.toHaveBeenCalled();
+    expect(getElementById).not.toHaveBeenCalledWith('');
+    expect(vi.getTimerCount()).toBe(0);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(window.HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
+  });
 });

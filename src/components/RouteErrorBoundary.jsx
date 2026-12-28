@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { focusNavigationTarget } from '@/lib/focusTarget';
-import { clearPendingRetryGeneration, retryLazyRoutes } from '@/lib/lazyRoute';
+import { retryLazyRoutes } from '@/lib/lazyRoute';
 import { shellCopy } from '@/data/shellCopy';
 import { localizedPath, useLocale } from '@/lib/locale';
 import { Seo } from '@/lib/seo';
@@ -100,8 +100,6 @@ class RouteErrorBoundary extends React.Component {
 
   componentDidUpdate(prevProps, prevState) {
     if (prevState.hasError && this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      // Leaving the error UI via navigation — drop any unconsumed Retry token.
-      clearPendingRetryGeneration();
       this.setState({ hasError: false });
     }
 
@@ -111,11 +109,10 @@ class RouteErrorBoundary extends React.Component {
       this.scheduleFocusAfterRecovery();
     }
 
-    // Re-entered error after Retry (e.g. synchronous render throw): no lazyRoute
-    // consumed pendingRetryGeneration — clear so a later cached lazy visit is not
-    // forced onto attempt 1.
+    // Re-entered error fallback (e.g. a failed Retry) — disconnect the observer
+    // watching for recovered content.
     if (!prevState.hasError && this.state.hasError) {
-      clearPendingRetryGeneration();
+      this.teardownFocusRecovery();
     }
   }
 

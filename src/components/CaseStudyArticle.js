@@ -7,10 +7,48 @@ import { DetectionLabel } from './DetectionFrame.js';
 import { ArrowRight } from 'lucide-react';
 import CaseStudyGallery, { collectGalleryImages } from './CaseStudyGallery.js';
 
-// Images belong to the top gallery; prune their now-empty text containers.
-const withoutImages = (nodes) => nodes.flatMap((node) => {
+const hasVisibleInlineContent = (nodes = []) => nodes.some((node) => {
+  if (node.type === 'text') return node.value.trim().length > 0;
+  if (node.type === 'code') return node.value.length > 0;
+  if (node.type === 'break') return false;
+  if (node.children) return hasVisibleInlineContent(node.children);
+  return false;
+});
+
+const pruneOrphanHeadings = (nodes) => {
+  const retained = [];
+  for (let index = nodes.length - 1; index >= 0; index -= 1) {
+    const node = nodes[index];
+    if (node.type === 'heading') {
+      const next = retained[retained.length - 1];
+      if (!next || (next.type === 'heading' && next.level <= node.level)) continue;
+    }
+    retained.push(node);
+  }
+  return retained.reverse();
+};
+
+const withoutInlineImages = (nodes) => nodes.flatMap((node) => {
   if (node.type === 'image') return [];
   const copy = { ...node };
+  if (node.children) {
+    copy.children = withoutInlineImages(node.children);
+    if (!copy.children.length || !hasVisibleInlineContent(copy.children)) return [];
+  }
+  return [copy];
+});
+
+// Images belong to the top gallery; prune their now-empty containers and orphaned headings.
+const withoutImages = (nodes) => pruneOrphanHeadings(nodes.flatMap((node) => {
+  if (node.type === 'image') return [];
+  const copy = { ...node };
+  if (node.type === 'paragraph' || node.type === 'heading') {
+    if (node.children) {
+      copy.children = withoutInlineImages(node.children);
+      if (!copy.children.length || !hasVisibleInlineContent(copy.children)) return [];
+    }
+    return [copy];
+  }
   if (node.children) {
     copy.children = withoutImages(node.children);
     if (!copy.children.length) return [];
@@ -20,10 +58,7 @@ const withoutImages = (nodes) => nodes.flatMap((node) => {
     if (!copy.items.length) return [];
   }
   return [copy];
-}).filter((node, index, remaining) => (
-  node.type !== 'heading'
-  || (index + 1 < remaining.length && (remaining[index + 1].type !== 'heading' || remaining[index + 1].level > node.level))
-));
+}));
 
 const renderInline = (nodes, keyPrefix) => nodes.map((node, index) => {
   const key = `${keyPrefix}-inline-${index}`;

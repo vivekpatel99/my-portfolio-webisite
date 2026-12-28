@@ -1,6 +1,8 @@
 /**
  * @vitest-environment jsdom
  */
+import React, { Suspense } from 'react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   bindVitePreloadErrorListener,
@@ -10,6 +12,7 @@ import {
   getFailedPreloadCssUrlsForTests,
   getLazyRouteGeneration,
   classifyAssetFailure,
+  lazyRoute,
   loadRouteModule,
   shouldReloadForAssetFailure,
   loadStylesheet,
@@ -349,35 +352,219 @@ describe('lazyRoute CSS dependency retry', () => {
   });
 });
 
-describe('lazyRoute per-route attempt baseline', () => {
+class TestErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidUpdate(prevProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render() {
+    return this.state.hasError
+      ? React.createElement('p', { role: 'alert' }, 'Route failed')
+      : this.props.children;
+  }
+}
+
+function renderLazyElement(element, { resetKey = 0, strict = false } = {}) {
+  const tree = React.createElement(
+    TestErrorBoundary,
+    { resetKey },
+    React.createElement(
+      Suspense,
+      { fallback: React.createElement('p', null, 'Loading route') },
+      element,
+    ),
+  );
+  return strict ? React.createElement(React.StrictMode, null, tree) : tree;
+}
+
+function spyOnStylesheetAppends() {
+  const appendedHrefs = [];
+  const spy = vi.spyOn(document.head, 'appendChild').mockImplementation((node) => {
+    HTMLElement.prototype.appendChild.call(document.head, node);
+    if (node.rel === 'stylesheet') {
+      appendedHrefs.push(node.getAttribute('href') || node.href);
+      queueMicrotask(() => node.dispatchEvent(new Event('load')));
+    }
+    return node;
+  });
+  return { appendedHrefs, spy };
+}
+
+describe('lazyRoute component retry lifecycle', () => {
   beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     resetLazyRouteGenerationForTests();
+    document.head.innerHTML = '';
   });
 
   afterEach(() => {
+    cleanup();
     resetLazyRouteGenerationForTests();
+    document.head.innerHTML = '';
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  it('new mounts start at local attempt 0 after a prior global Retry', async () => {
-    const { lazyRoute, retryLazyRoutes, getLazyRouteGeneration } = await import('./lazyRoute');
-    retryLazyRoutes();
+  it('starts a fresh route at attempt 0 even after an unrelated route retried', async () => {
+    const { appendedHrefs } = spyOnStylesheetAppends();
+    const BrokenRoute = lazyRoute(() => Promise.reject(new Error('offline')));
+    const FreshRoute = lazyRoute(importerWithSource(
+      '()=>import("./Legal-12345678.js")',
+      () => Promise.resolve({ default: () => React.createElement('h1', null, 'Fresh Legal') }),
+    ));
+
+    render(renderLazyElement(React.createElement(BrokenRoute)));
+    await screen.findByRole('alert');
+
+    act(() => {
+      retryLazyRoutes();
+    });
     expect(getLazyRouteGeneration()).toBe(1);
 
-    let seenAttempt = null;
+    // If FreshRoute erroneously started at attempt > 0, retryRouteStylesheets would append a ?retry= link.
+    noteFailedPreloadCssUrlForTests('/assets/Legal-12345678.css');
+    render(renderLazyElement(React.createElement(FreshRoute)));
+    expect(await screen.findByRole('heading', { name: 'Fresh Legal' })).toBeTruthy();
+    expect(appendedHrefs).toEqual([]);
+  });
+
+  it('reuses a recovered module across unmount and remount without re-importing', async () => {
+    let shouldFail = true;
+    const importer = vi.fn(() => (
+      shouldFail
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve({ default: () => React.createElement('h1', null, 'Recovered Contact') })
+    ));
+    const RecoverableRoute = lazyRoute(importer);
+
+    const view = render(renderLazyElement(React.createElement(RecoverableRoute), { resetKey: 0 }));
+    await screen.findByRole('alert');
+    expect(importer).toHaveBeenCalledTimes(1);
+
+    shouldFail = false;
+    act(() => {
+      retryLazyRoutes();
+    });
+    view.rerender(renderLazyElement(React.createElement(RecoverableRoute), { resetKey: 1 }));
+    expect(await screen.findByRole('heading', { name: 'Recovered Contact' })).toBeTruthy();
+    expect(importer).toHaveBeenCalledTimes(2);
+
+    view.unmount();
+    render(renderLazyElement(React.createElement(RecoverableRoute), { resetKey: 0 }));
+    expect(await screen.findByRole('heading', { name: 'Recovered Contact' })).toBeTruthy();
+    expect(importer).toHaveBeenCalledTimes(2);
+  });
+
+  it('advances a failed retry to attempt 2 on the next Retry', async () => {
+    const { appendedHrefs } = spyOnStylesheetAppends();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    let failuresRemaining = 2;
     const importer = importerWithSource(
-      '()=>import("./Legal-abc.js")',
+      '()=>import("./GammaRoute-12345678.js")',
       () => {
-        // loadRouteModule attempt is closed over by lazy factory; observe via toString path
-        return Promise.resolve({ default: () => null });
+        if (failuresRemaining > 0) {
+          failuresRemaining -= 1;
+          return Promise.reject(new Error('still offline'));
+        }
+        return Promise.resolve({ default: () => React.createElement('h1', null, 'Gamma Recovered') });
       },
     );
+    const GammaRoute = lazyRoute(importer);
+    noteFailedPreloadCssUrlForTests('/assets/GammaRoute-12345678.css');
 
-    // Directly verify baseline math used by LazyRoute
-    const baseline = getLazyRouteGeneration();
-    const localAttempt = Math.max(0, getLazyRouteGeneration() - baseline);
-    expect(localAttempt).toBe(0);
-    void lazyRoute;
-    void seenAttempt;
-    void importer;
+    const view = render(renderLazyElement(React.createElement(GammaRoute), { resetKey: 0 }));
+    await screen.findByRole('alert');
+    expect(appendedHrefs).toEqual([]);
+
+    act(() => {
+      retryLazyRoutes();
+    });
+    view.rerender(renderLazyElement(React.createElement(GammaRoute), { resetKey: 1 }));
+    await screen.findByRole('alert');
+    expect(appendedHrefs.map((href) => new URL(href, window.location.origin).searchParams.get('retry'))).toEqual(['1']);
+
+    act(() => {
+      retryLazyRoutes();
+    });
+    view.rerender(renderLazyElement(React.createElement(GammaRoute), { resetKey: 2 }));
+    expect(await screen.findByRole('heading', { name: 'Gamma Recovered' })).toBeTruthy();
+    expect(appendedHrefs.map((href) => new URL(href, window.location.origin).searchParams.get('retry'))).toEqual(['1', '2']);
+  });
+
+  it('keeps LazyRoute rendering pure under React.StrictMode', async () => {
+    const { appendedHrefs } = spyOnStylesheetAppends();
+    let shouldFail = true;
+    const importer = vi.fn(importerWithSource(
+      '()=>import("./StrictRoute-12345678.js")',
+      () => (
+        shouldFail
+          ? Promise.reject(new Error('offline'))
+          : Promise.resolve({ default: () => React.createElement('h1', null, 'Strict Ready') })
+      ),
+    ));
+    const StrictRoute = lazyRoute(importer);
+    noteFailedPreloadCssUrlForTests('/assets/StrictRoute-12345678.css');
+
+    const view = render(renderLazyElement(React.createElement(StrictRoute), { resetKey: 0, strict: true }));
+    await screen.findByRole('alert');
+    expect(importer).toHaveBeenCalledTimes(1);
+
+    shouldFail = false;
+    act(() => {
+      retryLazyRoutes();
+    });
+    view.rerender(renderLazyElement(React.createElement(StrictRoute), { resetKey: 1, strict: true }));
+    expect(await screen.findByRole('heading', { name: 'Strict Ready' })).toBeTruthy();
+    expect(importer).toHaveBeenCalledTimes(2);
+    expect(appendedHrefs.map((href) => new URL(href, window.location.origin).searchParams.get('retry'))).toEqual(['1']);
+  });
+
+  it('ignores a stale async rejection settling after resetLazyRouteGenerationForTests', async () => {
+    const { appendedHrefs } = spyOnStylesheetAppends();
+    let rejectFirst;
+    let callCount = 0;
+    const importer = importerWithSource(
+      '()=>import("./ResetRoute-12345678.js")',
+      () => {
+        callCount += 1;
+        if (callCount === 1) {
+          return new Promise((_resolve, reject) => {
+            rejectFirst = reject;
+          });
+        }
+        return Promise.resolve({ default: () => React.createElement('h1', null, 'Clean Reset') });
+      },
+    );
+    const ResetRoute = lazyRoute(importer);
+
+    const view = render(renderLazyElement(React.createElement(ResetRoute)));
+    expect(screen.getByText('Loading route')).toBeTruthy();
+    view.unmount();
+
+    resetLazyRouteGenerationForTests();
+    rejectFirst(new Error('stale rejection'));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Even if another Retry runs afterward, the reset factory must not have been marked failed by the stale rejection.
+    act(() => {
+      retryLazyRoutes();
+    });
+    noteFailedPreloadCssUrlForTests('/assets/ResetRoute-12345678.css');
+
+    render(renderLazyElement(React.createElement(ResetRoute)));
+    expect(await screen.findByRole('heading', { name: 'Clean Reset' })).toBeTruthy();
+    expect(appendedHrefs).toEqual([]);
   });
 });

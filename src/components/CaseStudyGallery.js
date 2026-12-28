@@ -20,6 +20,8 @@ export function collectGalleryImages(story) {
     const existing = images.find((entry) => entry.src === image.src);
     if (existing) {
       if (!existing.alt && image.alt) existing.alt = image.alt;
+      if (existing.width == null && image.width != null) existing.width = image.width;
+      if (existing.height == null && image.height != null) existing.height = image.height;
       if (!existing.caption && image.caption) existing.caption = image.caption;
       if (!existing.poster && image.poster) existing.poster = image.poster;
       return;
