@@ -85,6 +85,23 @@ describe('case study gallery', () => {
     const duplicate = { type: 'image', ...images[0], caption: 'Later caption' };
     expect(collectGalleryImages({ image: first, sections: [{ nodes: [duplicate] }] })[0].caption).toBe('First caption');
   });
+  it('merges missing width and height from later duplicate sources without overwriting existing dimensions', () => {
+    const first = { src: images[0].src, alt: images[0].alt };
+    const duplicate = { type: 'image', src: images[0].src, alt: images[0].alt, width: 1280, height: 720 };
+    expect(collectGalleryImages({ image: first, sections: [{ nodes: [duplicate] }] })[0]).toMatchObject({
+      src: images[0].src,
+      width: 1280,
+      height: 720,
+    });
+
+    const partial = { src: images[1].src, alt: images[1].alt, width: 800 };
+    const later = { type: 'image', src: images[1].src, alt: images[1].alt, width: 1600, height: 900 };
+    expect(collectGalleryImages({ image: partial, sections: [{ nodes: [later] }] })[0]).toMatchObject({
+      src: images[1].src,
+      width: 800,
+      height: 900,
+    });
+  });
   it('sizes the inline stage to wide canvases and keeps 4:3 for taller media', () => {
     expect(galleryStageAspectRatio({ width: 2984, height: 874 })).toBe('2984 / 874');
     expect(galleryStageAspectRatio({ width: 2448, height: 684 })).toBe('2448 / 684');

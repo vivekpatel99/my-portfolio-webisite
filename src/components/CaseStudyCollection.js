@@ -3,26 +3,27 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { collectionCaseStudies } from '../data/caseStudies.js';
 import {
   caseStudyArticleHref,
+  DEFAULT_CASE_STUDY_PAGE_SIZE,
   getInitialBrowsingState,
   isCollectionArticleOrigin,
+  readBrowsingState,
   saveBrowsingState,
 } from '../lib/caseStudyBrowsing.js';
 import { useLocale } from '../lib/locale.js';
 import { DetectionLabel } from './DetectionFrame.js';
 import CaseStudyCard from './CaseStudyCard.js';
 
-const PAGE_SIZE = 6;
-
 const historyRecord = () => {
   const state = typeof history === 'undefined' ? null : history.state;
   return state && typeof state === 'object' ? state : {};
 };
 
-const initialVisibleCount = (storyCount) => {
-  const loadedCount = historyRecord().loadedCount;
-  if (!Number.isInteger(loadedCount) || loadedCount < 1) return Math.min(PAGE_SIZE, storyCount);
-  return Math.min(loadedCount, storyCount);
-};
+const initialVisibleCount = (storyCount) => readBrowsingState({
+  storage: null,
+  eligibleCount: storyCount,
+  pageSize: DEFAULT_CASE_STUDY_PAGE_SIZE,
+  snapshot: { loadedCount: historyRecord().loadedCount, scrollY: 0 },
+}).loadedCount;
 
 // Native back/forward keeps browser scroll restoration. Explicit article returns use
 // a position captured at article navigation, rather than the earlier Load more position.
@@ -126,7 +127,7 @@ const CaseStudyCollection = ({ stories = collectionCaseStudies, children = null 
     // The exhausted control stays focusable (aria-disabled, not disabled), so guard clicks.
     if (!hasMore) return;
     setVisibleCount((count) => {
-      const next = Math.min(count + PAGE_SIZE, stories.length);
+      const next = Math.min(count + DEFAULT_CASE_STUDY_PAGE_SIZE, stories.length);
       persistLoadedPage(next);
       persistBrowsingState(next);
       return next;
@@ -165,7 +166,7 @@ const CaseStudyCollection = ({ stories = collectionCaseStudies, children = null 
       ),
     )
     : null;
-  const loadMoreButton = stories.length > PAGE_SIZE
+  const loadMoreButton = stories.length > DEFAULT_CASE_STUDY_PAGE_SIZE
     ? React.createElement(
       'button',
       {

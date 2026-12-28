@@ -360,4 +360,22 @@ describe('Header', () => {
       expect(img.getAttribute('height')).toBe('30');
     });
   });
+
+  it('configures the mobile menu with overscroll-contain and touch-pan-y without conflicting touch-none or inline styles', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <Header />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    const menu = document.getElementById('mobile-menu');
+    expect(menu).toBeTruthy();
+    expect(menu.classList.contains('overscroll-contain')).toBe(true);
+    expect(menu.classList.contains('touch-pan-y')).toBe(true);
+    expect(menu.classList.contains('touch-none')).toBe(false);
+    expect(menu.style.touchAction).toBe('');
+    expect(menu.style.overscrollBehavior).toBe('');
+  });
 });

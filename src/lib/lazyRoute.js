@@ -1,9 +1,9 @@
-import React, { lazy, useEffect, useSyncExternalStore } from 'react';
+import React, { lazy, useSyncExternalStore } from 'react';
 
 let generation = 0;
 const subscribers = new Set();
-/** Set by retryLazyRoutes; consumed by the recovering route on remount. */
-let pendingRetryGeneration = null;
+const failedFactories = new Set();
+const factoryResetters = new Set();
 
 /** CSS URLs Vite marked seen but failed to preload (offline / abort). */
 const failedPreloadCssUrls = new Set();
@@ -18,23 +18,21 @@ export function getLazyRouteGeneration() {
   return generation;
 }
 
-/** Bump the lazy-route generation so Retry remounts with a fresh React.lazy factory. */
+/** Bump the lazy-route generation so failed routes advance to a fresh React.lazy factory. */
 export function retryLazyRoutes() {
   generation += 1;
-  pendingRetryGeneration = generation;
+  const toRetry = [...failedFactories];
+  failedFactories.clear();
+  toRetry.forEach((advanceRetry) => advanceRetry());
   subscribers.forEach((notify) => notify());
-}
-
-/** Drop an unconsumed pending Retry (e.g. render-throw recovery left it set). */
-export function clearPendingRetryGeneration() {
-  pendingRetryGeneration = null;
 }
 
 /** @visibleForTesting */
 export function resetLazyRouteGenerationForTests() {
   generation = 0;
-  pendingRetryGeneration = null;
+  failedFactories.clear();
   failedPreloadCssUrls.clear();
+  factoryResetters.forEach((resetFactory) => resetFactory());
   subscribers.forEach((notify) => notify());
 }
 
@@ -312,59 +310,57 @@ export async function loadRouteModule(
 }
 
 /**
- * Like React.lazy, but Retry can remount with a cache-busted dynamic import
+ * Like React.lazy, but Retry can remount failed routes with a cache-busted dynamic import
  * instead of window.location.reload() (which does not re-fetch the chunk in WebKit).
- *
- * Each mount captures a generation baseline so a prior Retry on another route does
- * not make a newly visited route start on attempt > 0 (cache-bust / reload) by default.
  */
 export function lazyRoute(importer) {
   bindVitePreloadErrorListener();
   const baseUrl = import.meta.url;
-  const cache = new Map();
+  let retryEpoch = 0;
+  let currentLazy = null;
 
-  function getLazy(attempt) {
-    let component = cache.get(attempt);
-    if (!component) {
-      component = lazy(() => loadRouteModule(importer, attempt, baseUrl));
-      cache.set(attempt, component);
-    }
-    return component;
+  function createLazy(attempt) {
+    const lazyComponent = lazy(() => loadRouteModule(importer, attempt, baseUrl).then(
+      (mod) => {
+        if (currentLazy === lazyComponent) {
+          failedFactories.delete(advanceRetry);
+        }
+        return mod;
+      },
+      (error) => {
+        if (currentLazy === lazyComponent) {
+          failedFactories.add(advanceRetry);
+        }
+        throw error;
+      },
+    ));
+    return lazyComponent;
   }
 
-  // Per-factory retry epoch. Each user Retry bumps epoch and clears this
-  // factory's lazy cache so a second Retry cannot reuse a rejected React.lazy.
-  // Fresh visits (no pending retry) start at epoch 0.
-  let mountBaseline = null;
-  let retryEpoch = 0;
+  function advanceRetry() {
+    retryEpoch += 1;
+    currentLazy = createLazy(retryEpoch);
+  }
+
+  function resetFactory() {
+    retryEpoch = 0;
+    currentLazy = createLazy(0);
+  }
+
+  function getCurrentLazy() {
+    return currentLazy;
+  }
+
+  currentLazy = createLazy(0);
+  factoryResetters.add(resetFactory);
 
   function LazyRoute(props) {
-    const currentGeneration = useSyncExternalStore(
+    const Component = useSyncExternalStore(
       subscribe,
-      getLazyRouteGeneration,
-      getLazyRouteGeneration,
+      getCurrentLazy,
+      getCurrentLazy,
     );
-    // Consume pending Retry even when mountBaseline was set during a Suspense
-    // render that rejected before useEffect committed (cleanup never ran).
-    if (pendingRetryGeneration != null && pendingRetryGeneration === currentGeneration) {
-      pendingRetryGeneration = null;
-      retryEpoch += 1;
-      cache.clear();
-      if (mountBaseline === null) {
-        mountBaseline = currentGeneration - retryEpoch;
-      }
-    } else if (mountBaseline === null) {
-      mountBaseline = currentGeneration;
-      retryEpoch = 0;
-    }
-    const localAttempt = retryEpoch;
-
-    useEffect(() => () => {
-      mountBaseline = null;
-      retryEpoch = 0;
-    }, []);
-
-    return React.createElement(getLazy(localAttempt), props);
+    return React.createElement(Component, props);
   }
 
   return LazyRoute;

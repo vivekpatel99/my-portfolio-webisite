@@ -338,4 +338,30 @@ describe('CaseStudyCollection', () => {
     expect(container.querySelector('noscript')).toBeNull();
     expect(screen.getByRole('button', { name: 'Load more' }).disabled).toBe(false);
   });
+
+  it.each([
+    ['saved count below the page size', 3, 12, 6],
+    ['saved legacy 10-card count', 10, 12, 10],
+    ['oversized saved count', 99, 12, 12],
+    ['zero saved count', 0, 12, 6],
+    ['negative saved count', -4, 12, 6],
+    ['fractional saved count', 7.5, 12, 6],
+    ['string saved count', '10', 12, 6],
+    ['NaN saved count', Number.NaN, 12, 6],
+  ])('clamps history loadedCount consistently with caseStudyBrowsing for %s', (_label, savedCount, totalCount, expected) => {
+    history.replaceState({ loadedCount: savedCount }, '');
+    render(<MemoryRouter><CaseStudyCollection stories={manyStories(totalCount)} /></MemoryRouter>);
+
+    expect(screen.getAllByRole('article')).toHaveLength(expected);
+    expect(screen.getByRole('status').textContent).toBe(`Showing ${expected} of ${totalCount} case studies`);
+  });
+
+  it('clamps saved history loadedCount to 0 for an empty collection', () => {
+    history.replaceState({ loadedCount: 10 }, '');
+    render(<MemoryRouter><CaseStudyCollection stories={[]} /></MemoryRouter>);
+
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.getByRole('status').textContent).toBe('Showing 0 of 0 case studies');
+    expect(screen.getByText('No case studies are available yet.')).toBeTruthy();
+  });
 });

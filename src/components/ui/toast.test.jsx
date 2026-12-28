@@ -52,14 +52,26 @@ function classesOf(element) {
 describe('Toast', () => {
   afterEach(() => cleanup());
 
-  it('gives the destructive variant an opaque surface and border from the destructive token', () => {
-    const classes = classesOf(renderToast('destructive'));
+  it('gives the destructive variant semantic surface and border utilities that emit CSS', async () => {
+    const toast = renderToast('destructive');
+    const classes = classesOf(toast);
 
-    expect(classes).toContain('bg-[hsl(var(--destructive))]');
-    expect(classes).toContain('border-[hsl(var(--destructive))]');
-    // Bare `bg-destructive` generates no CSS because the theme key is `default`, not `DEFAULT`.
-    expect(classes).not.toContain('bg-destructive');
-    expect(classes).not.toContain('border-destructive');
+    expect(classes).toContain('bg-destructive');
+    expect(classes).toContain('border-destructive');
+    expect(classes).not.toContain('bg-[hsl(var(--destructive))]');
+    expect(classes).not.toContain('border-[hsl(var(--destructive))]');
+
+    const config = loadConfig(tailwindConfigPath);
+    const result = await postcss([
+      tailwindcss({
+        ...config,
+        content: [{ raw: toast.outerHTML, extension: 'html' }],
+      }),
+    ]).process('@tailwind utilities;', { from: undefined });
+    const emittedClasses = collectEmittedClassNames(result.root);
+
+    expect(emittedClasses.has('bg-destructive')).toBe(true);
+    expect(emittedClasses.has('border-destructive')).toBe(true);
   });
 
   it('does not slide the toast when the visitor prefers reduced motion', () => {
@@ -86,7 +98,7 @@ describe('Toast', () => {
     // Touch laptops report `hover: hover` for their trackpad, yet a finger tap cannot hover.
     expect(classesOf(close)).toContain('[@media(any-pointer:coarse)]:opacity-100');
   });
-  it('emits CSS for every destructive ToastAction state', async () => {
+  it('emits CSS for semantic ToastAction hover and destructive states', async () => {
     render(
       <ToastProvider>
         <Toast open variant="destructive">
@@ -108,7 +120,14 @@ describe('Toast', () => {
     ]).process('@tailwind utilities;', { from: undefined });
     const emittedClasses = collectEmittedClassNames(result.root);
 
-    expect(destructiveClasses.length).toBeGreaterThan(0);
+    expect(destructiveClasses).toEqual(expect.arrayContaining([
+      'group-[.destructive]:border-destructive/30',
+      'group-[.destructive]:hover:border-destructive/30',
+      'group-[.destructive]:hover:bg-destructive',
+      'group-[.destructive]:hover:text-destructive-foreground',
+      'group-[.destructive]:focus:ring-destructive',
+    ]));
     expect(destructiveClasses.filter((className) => !emittedClasses.has(className))).toEqual([]);
+    expect(emittedClasses.has('hover:bg-secondary')).toBe(true);
   });
 });
