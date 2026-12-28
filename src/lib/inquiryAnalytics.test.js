@@ -19,6 +19,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  consent?.refreshCookieConsentFromStorage();
   unregister?.();
   window.gtag = undefined;
   vi.restoreAllMocks();

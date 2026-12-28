@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const router = vi.hoisted(() => ({ location: { pathname: '/contact/', search: '?private=PRIVATE_QUERY', hash: '#PRIVATE_HASH' } }));
 vi.mock('react-router-dom', () => ({ useLocation: () => router.location }));
 let GoogleAnalytics;
+let isLocalHostname;
 let analytics;
 let consent;
 
@@ -21,10 +22,13 @@ beforeEach(async () => {
   consent = await import('../lib/consent.js');
   consent.saveCookieConsentPreferences({ analytics: true });
   analytics = await import('../lib/inquiryAnalytics.js');
-  GoogleAnalytics = (await import('./GoogleAnalytics.jsx')).default;
+  const gaModule = await import('./GoogleAnalytics.jsx');
+  GoogleAnalytics = gaModule.default;
+  isLocalHostname = gaModule.isLocalHostname;
 });
 
 afterEach(() => {
+  consent?.refreshCookieConsentFromStorage();
   cleanup();
   document.getElementById('google-analytics-gtag')?.remove();
   window.gtag = undefined;
@@ -81,4 +85,20 @@ it('keeps transport inactive without a configured tracking ID', async () => {
   render(<UnconfiguredAnalytics hasConsent />);
   expect(inactive.beginInquiryMeasurement(null)).toBeNull();
   expect(window.dataLayer).toHaveLength(0);
+});
+
+it.each([
+  ['localhost', true],
+  ['127.0.0.1', true],
+  ['::1', true],
+  ['[::1]', true],
+  ['www.vivekapatel.com', false],
+  ['vivekapatel.com', false],
+  ['localhost.vivekapatel.com', false],
+  ['127.0.0.10', false],
+  ['[::10]', false],
+  ['', false],
+  [undefined, false],
+])('classifies hostname %s as local=%s', (hostname, expected) => {
+  expect(isLocalHostname(hostname)).toBe(expected);
 });

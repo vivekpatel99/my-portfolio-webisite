@@ -7,36 +7,34 @@ export const SENSITIVE_TELEMETRY_REGION_PROPS = {
   [SENSITIVE_TELEMETRY_ATTRIBUTE]: 'true',
 };
 
-function getTarget(source) {
-  if (!source || typeof source !== 'object') return null;
-  if (typeof source.matches === 'function' || typeof source.closest === 'function') {
-    return source;
+// Event sources are untrusted: one throwing getter or method must not hide the others.
+function attempt(read) {
+  try {
+    return read();
+  } catch {
+    return undefined;
   }
-  return source.target ?? source.currentTarget ?? source;
+}
+
+// Text nodes have no matches/closest, so also check from the parent.
+function isInSensitiveRegion(node) {
+  return [node, attempt(() => node.parentElement), attempt(() => node.parentNode)].some((candidate) => (
+    attempt(() => candidate.matches(SENSITIVE_TELEMETRY_SELECTOR)) === true
+      || Boolean(attempt(() => candidate.closest(SENSITIVE_TELEMETRY_SELECTOR)))
+  ));
 }
 
 export function isSensitiveTelemetrySource(source) {
-  const target = getTarget(source);
-  if (!target || (typeof target.matches !== 'function' && typeof target.closest !== 'function')) {
-    return false;
-  }
-
-  try {
-    return target.matches?.(SENSITIVE_TELEMETRY_SELECTOR) === true
-      || Boolean(target.closest?.(SENSITIVE_TELEMETRY_SELECTOR));
-  } catch {
-    // Browser instrumentation must not throw while checking an unusual event target.
-    return false;
-  }
+  return [source, attempt(() => source.target), attempt(() => source.currentTarget)].some(isInSensitiveRegion);
 }
 
 export function shouldDropSensitiveUiBreadcrumb(breadcrumb, hint) {
   return breadcrumb?.category?.startsWith('ui.') === true
-    && isSensitiveTelemetrySource(hint?.event ?? hint?.target ?? hint);
+    && isSensitiveTelemetrySource(attempt(() => hint.event) ?? hint);
 }
 
 export function hasSensitiveTelemetrySource(context) {
-  return isSensitiveTelemetrySource(context?.telemetrySource);
+  return isSensitiveTelemetrySource(attempt(() => context.telemetrySource));
 }
 
 export function shouldDropSensitiveTelemetry(event) {

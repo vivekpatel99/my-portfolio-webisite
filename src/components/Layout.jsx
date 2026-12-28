@@ -11,7 +11,7 @@ import CustomCursor from '@/components/CustomCursor';
 import GoogleAnalytics from '@/components/GoogleAnalytics';
 import SentryTelemetry from '@/components/SentryTelemetry';
 import CookieConsentBanner from '@/components/CookieConsentBanner';
-import { COOKIE_CONSENT_KEY, readAnalyticsConsent } from '@/lib/consent';
+import { COOKIE_CONSENT_KEY, readAnalyticsConsent, refreshCookieConsentFromStorage } from '@/lib/consent';
 
 const Layout = () => {
   const location = useLocation();
@@ -78,7 +78,8 @@ const Layout = () => {
     // Listen for event from footer to manage cookies
     const handleManageCookies = () => setShowConsentManager(true);
     const handleStorage = (event) => {
-      if (event.key === COOKIE_CONSENT_KEY) {
+      if (event.key === null || event.key === COOKIE_CONSENT_KEY) {
+        refreshCookieConsentFromStorage();
         syncAnalyticsConsent();
       }
     };

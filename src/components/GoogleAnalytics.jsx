@@ -5,7 +5,7 @@ import { analyticsPageParameters, registerInquiryAnalytics } from '@/lib/inquiry
 const GA_TRACKING_ID = import.meta.env.VITE_GA_TRACKING_ID?.trim();
 const GA_SCRIPT_ID = 'google-analytics-gtag';
 
-const isLocalHostname = (hostname) => hostname === 'localhost' || hostname === '127.0.0.1';
+export const isLocalHostname = (hostname) => hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]';
 
 const expireCookie = (name) => {
   const hostname = window.location.hostname;

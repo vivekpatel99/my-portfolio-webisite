@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Layout from './Layout';
-import { COOKIE_CONSENT_KEY } from '@/lib/consent';
+import { COOKIE_CONSENT_KEY, refreshCookieConsentFromStorage } from '@/lib/consent';
 
 const storage = new Map();
 const telemetryConsent = vi.fn();
@@ -56,6 +56,7 @@ const lastConsent = (kind) => telemetryConsent.mock.calls.filter(([name]) => nam
 
 describe('Layout consent spacer', () => {
   beforeEach(() => {
+    refreshCookieConsentFromStorage();
     vi.useFakeTimers();
     storage.clear();
     scrollPosition = 0;
@@ -90,6 +91,7 @@ describe('Layout consent spacer', () => {
   });
 
   afterEach(() => {
+    refreshCookieConsentFromStorage();
     cleanup();
     vi.restoreAllMocks();
     vi.useRealTimers();
@@ -279,5 +281,67 @@ describe('Layout consent spacer', () => {
 
     expect(screen.queryByRole('button', { name: /save preferences/i })).toBeNull();
     expect(spacerHeight()).toBe(`${BANNER_HEIGHT}px`);
+  });
+
+  it('disables both analytics and Sentry when another tab clears localStorage', () => {
+    storage.set(COOKIE_CONSENT_KEY, JSON.stringify({ necessary: true, analytics: true }));
+    renderLayout();
+
+    expect(lastConsent('analytics')).toBe(true);
+    expect(lastConsent('sentry')).toBe(true);
+
+    storage.clear();
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    });
+
+    expect(lastConsent('analytics')).toBe(false);
+    expect(lastConsent('sentry')).toBe(false);
+  });
+
+  it.each([
+    [
+      'revocation',
+      () => {
+        const revoked = JSON.stringify({ necessary: true, analytics: false });
+        storage.set(COOKIE_CONSENT_KEY, revoked);
+        return new StorageEvent('storage', { key: COOKIE_CONSENT_KEY, newValue: revoked });
+      },
+    ],
+    [
+      'clear',
+      () => {
+        storage.clear();
+        return new StorageEvent('storage', { key: null });
+      },
+    ],
+  ])('lets cross-tab %s override an unpersisted acceptance without GA transport active', async (_label, emitStorageChange) => {
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        clear: () => storage.clear(),
+        getItem: (key) => storage.get(key) ?? null,
+        removeItem: (key) => storage.delete(key),
+        setItem: () => {
+          throw new DOMException('Storage write blocked', 'SecurityError');
+        },
+      },
+    });
+
+    renderLayout();
+    await act(async () => vi.advanceTimersByTime(1500));
+    fireEvent.click(screen.getByRole('button', { name: /^accept$/i }));
+
+    expect(lastConsent('analytics')).toBe(true);
+    expect(lastConsent('sentry')).toBe(true);
+    expect(storage.has(COOKIE_CONSENT_KEY)).toBe(false);
+
+    const event = emitStorageChange();
+    act(() => {
+      window.dispatchEvent(event);
+    });
+
+    expect(lastConsent('analytics')).toBe(false);
+    expect(lastConsent('sentry')).toBe(false);
   });
 });

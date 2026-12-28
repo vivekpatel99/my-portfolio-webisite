@@ -44,6 +44,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  consent?.refreshCookieConsentFromStorage();
+  vi.restoreAllMocks();
   if (originalDescriptor) {
     Object.defineProperty(window, 'localStorage', originalDescriptor);
   }
@@ -141,5 +143,108 @@ describe('readCookieConsentPreferences', () => {
     blockStorageGetter();
     expect(consent.readCookieConsentPreferences()).toBeNull();
     expect(consent.readAnalyticsConsent()).toBe(false);
+  });
+});
+
+describe('cross-tab storage synchronization for unpersisted preferences', () => {
+  it('clears an unpersisted acceptance when another tab revokes consent', () => {
+    blockWrites();
+    consent.saveCookieConsentPreferences({ analytics: true });
+    expect(consent.readAnalyticsConsent()).toBe(true);
+
+    const revoked = JSON.stringify({ necessary: true, analytics: false });
+    storage.set(KEY, revoked);
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue: revoked }));
+
+    expect(consent.readCookieConsentPreferences()).toEqual({ necessary: true, analytics: false });
+    expect(consent.readAnalyticsConsent()).toBe(false);
+  });
+
+  it('clears an unpersisted acceptance when another tab clears localStorage', () => {
+    blockWrites();
+    consent.saveCookieConsentPreferences({ analytics: true });
+    expect(consent.readAnalyticsConsent()).toBe(true);
+
+    storage.clear();
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+
+    expect(consent.readCookieConsentPreferences()).toBeNull();
+    expect(consent.readAnalyticsConsent()).toBe(false);
+  });
+
+  it('refreshes before a bubble-phase storage reader registered ahead of the failed write', () => {
+    const observed = [];
+    const earlierReader = () => {
+      observed.push(consent.readAnalyticsConsent());
+    };
+    window.addEventListener('storage', earlierReader);
+
+    try {
+      blockWrites();
+      consent.saveCookieConsentPreferences({ analytics: true });
+      expect(consent.readAnalyticsConsent()).toBe(true);
+
+      const revoked = JSON.stringify({ necessary: true, analytics: false });
+      storage.set(KEY, revoked);
+      window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue: revoked }));
+
+      expect(observed).toEqual([false]);
+    } finally {
+      window.removeEventListener('storage', earlierReader);
+    }
+  });
+
+  it('preserves an unpersisted choice when an unrelated storage key changes', () => {
+    blockWrites();
+    consent.saveCookieConsentPreferences({ analytics: true });
+
+    window.dispatchEvent(new StorageEvent('storage', { key: 'unrelated_key', newValue: '1' }));
+
+    expect(consent.readCookieConsentPreferences()).toEqual({ necessary: true, analytics: true });
+    expect(consent.readAnalyticsConsent()).toBe(true);
+
+    storage.clear();
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    expect(consent.readAnalyticsConsent()).toBe(false);
+  });
+
+  it('listens only while a choice is unpersisted, without accumulating across failed writes or module resets', async () => {
+    const active = [];
+    const add = window.addEventListener.bind(window);
+    const remove = window.removeEventListener.bind(window);
+    const addSpy = vi.spyOn(window, 'addEventListener').mockImplementation((type, listener, options) => {
+      if (type === 'storage') active.push({ listener, options });
+      add(type, listener, options);
+    });
+    vi.spyOn(window, 'removeEventListener').mockImplementation((type, listener, options) => {
+      const index = active.findIndex((entry) => type === 'storage' && entry.listener === listener && entry.options === options);
+      if (index !== -1) active.splice(index, 1);
+      remove(type, listener, options);
+    });
+
+    for (let load = 0; load < 3; load += 1) {
+      vi.resetModules();
+      consent = await import('./consent.js');
+      installStorage();
+      consent.saveCookieConsentPreferences({ analytics: true });
+      expect(active).toHaveLength(0);
+
+      blockWrites();
+      consent.saveCookieConsentPreferences({ analytics: true });
+      consent.saveCookieConsentPreferences({ analytics: false });
+      consent.saveCookieConsentPreferences({ analytics: true });
+      expect(active).toEqual([{ listener: expect.any(Function), options: true }]);
+
+      consent.refreshCookieConsentFromStorage();
+      expect(active).toHaveLength(0);
+
+      consent.saveCookieConsentPreferences({ analytics: true });
+      expect(active).toHaveLength(1);
+      installStorage();
+      consent.saveCookieConsentPreferences({ analytics: false });
+      expect(active).toHaveLength(0);
+    }
+
+    expect(addSpy.mock.calls.filter(([type]) => type === 'storage')).toHaveLength(6);
   });
 });
