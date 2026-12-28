@@ -368,7 +368,7 @@ test('corrupt localStorage handled gracefully', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#main-content')).toBeVisible();
   await expect(page.getByRole('button', { name: /Accept/i })).toBeVisible({ timeout: 5000 });
-  expect(errors.filter((e) => e.includes('JSON'))).toEqual([]);
+  expect(errors).toEqual([]);
 });
 
 test('rapid route switching does not crash', async ({ page }) => {
@@ -417,9 +417,9 @@ test('fetch instrumentation delegates malformed arguments to native fetch', asyn
         calls.map(async (call) => {
           try {
             await call();
-            return 'resolved';
+            return { status: 'resolved' };
           } catch (error) {
-            return error instanceof Error ? error.name : typeof error;
+            return { status: 'rejected', name: error?.name, message: error?.message };
           }
         })
       );
@@ -429,7 +429,13 @@ test('fetch instrumentation delegates malformed arguments to native fetch', asyn
     }
   });
 
-  expect(result.outcomes).toHaveLength(4);
+  expect(result.outcomes).toEqual([
+    // The no-argument TypeError text belongs to the browser.
+    { status: 'rejected', name: 'TypeError', message: expect.any(String) },
+    { status: 'resolved' },
+    { status: 'resolved' },
+    { status: 'rejected', name: 'Error', message: 'malformed fetch input' },
+  ]);
   expect(result.consoleErrors).toEqual([]);
   expect(errors).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { test, expect } from './qa-test.js';
+import { drainActiveRouteHandlers, expect, test } from './qa-test.js';
 import { guardLocalNavigation } from './qa-navigation-guard.js';
 
 test('local-only mode recovers a single loopback GET connection reset', async ({ page }, testInfo) => {
@@ -175,39 +175,69 @@ test('local-only mode closes non-allowlisted WebSockets before transport', async
   }
 });
 
-test('local-only mode settles an in-flight loopback subresource during fixture cleanup', async ({ page }) => {
+test('local-only mode drains an in-flight loopback subresource before cleanup finishes', async ({ browser }) => {
   test.skip(process.env.QA_LOCAL_ONLY !== '1', 'The navigation guard is an explicit local-only control.');
   let releaseResponse;
   let requestStarted;
-  let fallback;
+  let responseFinished = false;
+  let pendingTimer;
+  const released = new Promise((resolve) => { releaseResponse = resolve; });
   const started = new Promise((resolve) => { requestStarted = resolve; });
   const server = createServer(async (request, response) => {
     if (request.url === '/qa-slow-subresource') {
       requestStarted();
-      await new Promise((resolve) => { releaseResponse = resolve; });
+      await released;
       response.writeHead(200, { 'content-type': 'image/svg+xml' });
-      response.end('<svg xmlns="http://www.w3.org/2000/svg"/>', () => {
-        clearTimeout(fallback);
-        server.close();
-        server.closeAllConnections();
-      });
+      response.end('<svg xmlns="http://www.w3.org/2000/svg"/>', () => { responseFinished = true; });
       return;
     }
     response.writeHead(200, { 'content-type': 'text/html' });
     response.end('<img src="/qa-slow-subresource" alt="">');
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  server.unref();
-  fallback = setTimeout(() => releaseResponse?.(), 1_000);
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const activeHandlers = new Set();
   try {
+    await context.route('**/*', async (route) => {
+      const task = guardLocalNavigation(route);
+      activeHandlers.add(task);
+      try {
+        await task;
+      } finally {
+        activeHandlers.delete(task);
+      }
+    });
+    const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'commit' });
     await started;
-    setTimeout(() => releaseResponse(), 50);
-  } catch (error) {
-    clearTimeout(fallback);
-    releaseResponse?.();
+
+    let drained = false;
+    const drain = drainActiveRouteHandlers(activeHandlers, 5_000).then(() => { drained = true; });
+    await new Promise((resolve) => { pendingTimer = setTimeout(resolve, 100); });
+    expect(drained).toBe(false);
+    expect(responseFinished).toBe(false);
+    expect(activeHandlers.size).toBeGreaterThan(0);
+
+    releaseResponse();
+    await drain;
+    expect(responseFinished).toBe(true);
+    expect(activeHandlers.size).toBe(0);
+  } finally {
+    clearTimeout(pendingTimer);
+    releaseResponse();
+    await context.close();
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
-    throw error;
   }
+});
+
+test('local-only cleanup stops waiting for a stalled route handler at its timeout', async () => {
+  test.skip(process.env.QA_LOCAL_ONLY !== '1', 'The navigation guard is an explicit local-only control.');
+  const stalled = new Set([new Promise(() => {})]);
+  const startedAt = performance.now();
+  await drainActiveRouteHandlers(stalled, 50);
+  const elapsed = performance.now() - startedAt;
+  expect(elapsed).toBeGreaterThanOrEqual(30);
+  expect(elapsed).toBeLessThan(200);
+  expect(stalled.size).toBe(1);
 });

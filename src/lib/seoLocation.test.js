@@ -141,9 +141,7 @@ describe('public location copy', () => {
     }
   });
 
-  it('carries Linz through built home and contact HTML when dist exists', () => {
-    if (!existsSync(resolve(process.cwd(), 'dist/index.html'))) return;
-
+  it.skipIf(!existsSync(resolve(process.cwd(), 'dist/index.html')))('carries Linz through built home and contact HTML when dist exists', () => {
     const distHome = readSrc('dist/index.html');
     const distContact = readSrc('dist/contact/index.html');
     const distLegal = readSrc('dist/legal/index.html');

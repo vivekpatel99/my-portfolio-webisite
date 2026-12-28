@@ -49,15 +49,22 @@ describe('gallery asset delivery', () => {
 
   it('allows published display requests but denies unpublished registered assets', () => {
     const middleware = createMiddleware();
-    let allowed = false;
-    middleware({ url: `${DISPLAY}?cache=%` }, {}, (error) => { if (error) throw error; allowed = true; });
-    expect(allowed).toBe(true);
+    const allowedResponse = { end: vi.fn() };
+    const next = vi.fn();
+    middleware({ url: `${DISPLAY}?cache=%` }, allowedResponse, next);
+    expect(next).toHaveBeenCalledExactlyOnceWith();
+    expect(allowedResponse.end).not.toHaveBeenCalled();
+    expect(allowedResponse.statusCode).toBeUndefined();
 
-    const response = { end() {} };
-    middleware({ url: '/assets/case-studies/n8n-excel-to-json-thumb-7d0eae27bff6.jpg' }, response, () => { throw new Error('Unpublished thumbnail was allowed'); });
-    expect(response.statusCode).toBe(404);
-    middleware({ url: '/assets/case-studies/case-study-display-deadbeefdead-deadbeefdead.webp' }, response, () => { throw new Error('Unpublished display derivative was allowed'); });
-    expect(response.statusCode).toBe(404);
+    const thumbResponse = { end: vi.fn() };
+    middleware({ url: '/assets/case-studies/n8n-excel-to-json-thumb-7d0eae27bff6.jpg' }, thumbResponse, () => { throw new Error('Unpublished thumbnail was allowed'); });
+    expect(thumbResponse.statusCode).toBe(404);
+    expect(thumbResponse.end).toHaveBeenCalledOnce();
+
+    const displayResponse = { end: vi.fn() };
+    middleware({ url: '/assets/case-studies/case-study-display-deadbeefdead-deadbeefdead.webp' }, displayResponse, () => { throw new Error('Unpublished display derivative was allowed'); });
+    expect(displayResponse.statusCode).toBe(404);
+    expect(displayResponse.end).toHaveBeenCalledOnce();
   });
 
   it.each([

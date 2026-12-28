@@ -463,6 +463,19 @@ describe('Testimonials carousel controls (#225)', () => {
     expectShowing(2);
   });
 
+  it('touch contact with a compatibility mouseenter does not stop rotation', () => {
+    installMotionPreference(false);
+    render(<Testimonials />);
+    const boundary = interactionBoundary();
+
+    fireEvent.pointerEnter(boundary, { pointerType: 'touch' });
+    fireEvent.pointerLeave(boundary, { pointerType: 'touch' });
+    fireEvent.mouseEnter(boundary);
+    expectShowing(0);
+    advance(INTERVAL_MS);
+    expectShowing(1);
+  });
+
   it('real mouse hover alone stops rotation and mouse leave resumes it', () => {
     installMotionPreference(false);
     render(<Testimonials />);

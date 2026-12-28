@@ -199,14 +199,18 @@ describe('lazyRoute CSS dependency retry', () => {
   });
 
   it('collects failed and DOM stylesheet URLs for the route prefix', () => {
-    noteFailedPreloadCssUrlForTests('/assets/ContactRoute-D4-jsGsd.css');
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = `${window.location.origin}/assets/ContactRoute-D4-jsGsd.css`;
-    document.head.appendChild(link);
+    noteFailedPreloadCssUrlForTests('/assets/ContactRoute-failed01.css');
+    for (const href of ['/assets/ContactRoute-indom002.css', '/assets/Legal-other003.css']) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = href;
+      document.head.appendChild(link);
+    }
 
-    const urls = collectRouteStylesheetUrls('./ContactRoute-Dv4Ieurc.js');
-    expect(urls.some((u) => u.includes('/assets/ContactRoute-D4-jsGsd.css'))).toBe(true);
+    expect(collectRouteStylesheetUrls('./ContactRoute-Dv4Ieurc.js')).toEqual([
+      `${window.location.origin}/assets/ContactRoute-failed01.css`,
+      `${window.location.origin}/assets/ContactRoute-indom002.css`,
+    ]);
   });
 
   it('cache-busts and loads route CSS on retry after a failed preload', async () => {

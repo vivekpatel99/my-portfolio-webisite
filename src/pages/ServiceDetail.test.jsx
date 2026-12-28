@@ -93,11 +93,12 @@ describe('ServiceDetail', () => {
 
   it('uses euro sign for pricing, never dollar sign', () => {
     const service = serviceOffers[0];
-    renderWithRouter(service.id);
+    const { container } = renderWithRouter(service.id);
 
-    expect(screen.getByText(HOURLY_FROM_LABEL)).toBeTruthy();
-    expect(HOURLY_FROM_LABEL).toContain('€');
-    expect(HOURLY_FROM_LABEL).not.toContain('$');
+    for (const text of [screen.getByText(HOURLY_FROM_LABEL).textContent, container.textContent]) {
+      expect(text).toContain('€');
+      expect(text).not.toMatch(/\$|USD/i);
+    }
   });
 
   it.each(getServiceOffers('de'))('renders German service content for $id', (service) => {

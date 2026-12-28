@@ -1,10 +1,33 @@
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import { createConvexTransportMock } from './qa-convex-transport-mock.js';
 import { expect, test } from './qa-test.js';
 
 const convexMutationRequests = [];
 const telemetryRequestBodies = [];
 const fakeSentryHost = 'telemetry.invalid';
 
-const isTelemetryRequest = (request) => /sentry|\/api\/\d+\/(?:envelope|store)/i.test(request.url());
+// Match Sentry's transport only; the dev server also serves /src/lib/sentryTelemetry.js.
+const isTelemetryRequest = (request) => {
+  const { hostname, pathname } = new URL(request.url());
+  return hostname === fakeSentryHost || /(?:^|\.)sentry\.io$/i.test(hostname)
+    || /\/api\/\d+\/(?:envelope|store)\/?$/.test(pathname);
+};
+
+const parseFrame = (payload) => {
+  try {
+    return JSON.parse(String(payload));
+  } catch {
+    return null;
+  }
+};
+
+function recordTransportedMutations(page) {
+  page.on('websocket', (webSocket) => webSocket.on('framesent', ({ payload }) => {
+    const parsed = parseFrame(payload);
+    if (parsed?.type === 'Mutation') convexMutationRequests.push(parsed);
+  }));
+}
 
 async function captureBrowserTelemetry(page, marker, { initialize = false, telemetrySourceSelector } = {}) {
   await page.evaluate(async ({ eventMarker, shouldInitialize, sourceSelector }) => {
@@ -31,6 +54,12 @@ test.beforeEach(async ({ page }) => {
       telemetryRequestBodies.push(request.postData() ?? '');
     }
   });
+  recordTransportedMutations(page);
+  // Local QA closes external sockets before any frame is sent, which would hide a
+  // mutation. Let the in-memory transport accept Convex sockets and record it instead.
+  const transport = createConvexTransportMock();
+  transport.state.mutations = convexMutationRequests;
+  await page.routeWebSocket(/^wss:\/\/[^/]+\.convex\.cloud\//, (webSocket) => transport.connect(webSocket));
 
   await page.goto('/contact');
   await expect(page.getByLabel('Full Name *')).toBeVisible();
@@ -42,6 +71,44 @@ test('renders contact form without submitting a lead', async ({ page }) => {
   await expect(page.getByLabel('Project Description *')).toBeVisible();
   await expect(page.getByRole('button', { name: /Send project request/i })).toBeVisible();
   expect(convexMutationRequests).toEqual([]);
+});
+
+test('mutation detection records mocked and transported WebSocket mutations', async ({ page }) => {
+  test.skip(process.env.QA_LOCAL_ONLY !== '1', 'The controlled mutations are sent only in local QA.');
+  let upgradedSocket;
+  const server = createServer();
+  server.on('upgrade', (request, socket) => {
+    upgradedSocket = socket;
+    const accept = createHash('sha1')
+      .update(`${request.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+    socket.on('error', () => {});
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const sendMutation = (target, url, message) => target.evaluate(({ socketUrl, body }) => new Promise((resolve, reject) => {
+    const socket = new WebSocket(socketUrl);
+    socket.addEventListener('open', () => {
+      socket.send(JSON.stringify({ type: 'Connect' }));
+      socket.send(JSON.stringify(body));
+      resolve();
+    });
+    socket.addEventListener('error', () => reject(new Error(`WebSocket failed: ${socketUrl}`)));
+  }), { socketUrl: url, body: message });
+  const mocked = { type: 'Mutation', requestId: 1, udfPath: 'qa:mocked', args: [] };
+  const transported = { type: 'Mutation', requestId: 2, udfPath: 'qa:transported', args: [] };
+  try {
+    await sendMutation(page, 'wss://qa-mutation-detection.convex.cloud/api/sync', mocked);
+    await expect.poll(() => convexMutationRequests).toEqual([mocked]);
+    // Chromium denies loopback sockets to a document the local guard fulfilled, so use a blank page.
+    const blankPage = await page.context().newPage();
+    recordTransportedMutations(blankPage);
+    await sendMutation(blankPage, `ws://127.0.0.1:${server.address().port}/api/sync`, transported);
+    await expect.poll(() => convexMutationRequests).toEqual([mocked, transported]);
+  } finally {
+    // closeAllConnections() does not cover upgraded sockets.
+    upgradedSocket?.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
 
 test('marks the form as a sensitive telemetry region without submitting a lead', async ({ page }) => {
@@ -63,12 +130,7 @@ test('keeps synthetic contact values out of telemetry during client-side validat
 
   await expect(page.getByText('Invalid email address.').first()).toBeVisible();
   expect(convexMutationRequests).toEqual([]);
-  for (const body of telemetryRequestBodies) {
-    expect(body).not.toContain(sentinelName);
-    expect(body).not.toContain(sentinelEmail);
-    expect(body).not.toContain(sentinelDescription);
-    expect(body).not.toContain('SENTRY_SENTINEL');
-  }
+  expect(telemetryRequestBodies).toEqual([]);
 });
 
 test('fake Sentry transport delivers allowed errors, blocks marked errors, and stays silent after revocation', async ({ page }) => {
@@ -98,15 +160,19 @@ test('fake Sentry transport delivers allowed errors, blocks marked errors, and s
   await page.getByLabel('Full Name *').fill(sentinelName);
   await page.getByLabel('Email Address *').fill(sentinelEmail);
   await page.getByLabel('Project Description *').fill(sentinelDescription);
+  await page.getByLabel('Email Address *').fill('not-an-email-SENTRY_SENTINEL');
+  await page.getByRole('button', { name: /Send project request/i }).click();
+  await expect(page.locator('#email-error')).toBeVisible();
+  await page.getByLabel('Email Address *').fill(sentinelEmail);
   await captureBrowserTelemetry(page, sensitiveMarker, {
     telemetrySourceSelector: 'form[data-sensitive-telemetry]',
   });
   await page.waitForTimeout(500);
 
-  expect(envelopeBodies.join('\n')).not.toContain(sensitiveMarker);
-  expect(envelopeBodies.join('\n')).not.toContain(sentinelName);
-  expect(envelopeBodies.join('\n')).not.toContain(sentinelEmail);
-  expect(envelopeBodies.join('\n')).not.toContain(sentinelDescription);
+  expect(envelopeBodies.length).toBeGreaterThan(0);
+  for (const secret of [sensitiveMarker, sentinelName, sentinelEmail, sentinelDescription, 'SENTRY_SENTINEL']) {
+    expect(envelopeBodies.join('\n')).not.toContain(secret);
+  }
   expect(convexMutationRequests).toEqual([]);
 
   await page.evaluate(() => {

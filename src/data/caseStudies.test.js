@@ -4,9 +4,10 @@ import { resolve } from 'node:path';
 import * as caseStudyData from './caseStudies';
 import { caseStudies, ongoingCaseStudies, eligibleCaseStudies, collectionCaseStudies, otherWorkCaseStudies, otherWorkCaseStudySlugs, eligibleCaseStudyCount, featuredCaseStudies, getCaseStudyBySlug, caseStudySlugs, primaryContactHref } from './caseStudies';
 import { routeSeo } from '../lib/seoConfig';
-import { selectFeaturedCaseStudies } from '../lib/featuredCaseStudies';
-import { selectCoreCollectionCaseStudies, selectOngoingCaseStudies, selectOtherWorkCaseStudies } from '../lib/caseStudyCollection';
+import { featuredCaseStudySlugs } from '../../publication/case-study-featured.js';
 import { deploymentHtaccess } from '../../plugins/vite-plugin-case-study-publication.js';
+
+const slugsOf = (stories) => stories.map((story) => story.slug);
 
 describe('caseStudies data structure', () => {
   it('omits the direct email export', () => {
@@ -18,39 +19,40 @@ describe('caseStudies data structure', () => {
   });
 
   it('derives the collection set and count from completed project status', () => {
-    expect(eligibleCaseStudyCount).toBe(eligibleCaseStudies.length);
-    expect(eligibleCaseStudies).toEqual(caseStudies.filter((caseStudy) => caseStudy.projectStatus === 'completed'));
-    expect(eligibleCaseStudies.every((caseStudy) => caseStudy.projectStatus === 'completed')).toBe(true);
+    const eligibleSlugs = new Set(slugsOf(eligibleCaseStudies));
+    expect(eligibleCaseStudyCount).toBe(eligibleSlugs.size);
+    caseStudies.forEach((story) => {
+      // Retained legacy records may be unclassified: no status, and so no completion month.
+      if (story.projectStatus === undefined) expect(story, story.slug).not.toHaveProperty('completedAt');
+      else expect(['completed', 'ongoing'], story.slug).toContain(story.projectStatus);
+      expect(eligibleSlugs.has(story.slug), story.slug).toBe(story.projectStatus === 'completed');
+    });
   });
 
   it('exports ongoing stories from the full publication and keeps them out of the collection', () => {
-    const publicationOrder = caseStudies.map((story) => story.slug);
-    expect(ongoingCaseStudies).toEqual(selectOngoingCaseStudies(caseStudies));
-    expect(ongoingCaseStudies.every((story) => story.projectStatus === 'ongoing')).toBe(true);
+    expect(slugsOf(ongoingCaseStudies))
+      .toEqual(slugsOf(caseStudies.filter((story) => story.projectStatus === 'ongoing')).sort());
     expect(ongoingCaseStudies.every((story) => !Object.prototype.hasOwnProperty.call(story, 'completedAt'))).toBe(true);
-    const collectionSlugs = new Set(collectionCaseStudies.map((story) => story.slug));
+    const collectionSlugs = new Set(slugsOf(collectionCaseStudies));
     expect(ongoingCaseStudies.filter((story) => collectionSlugs.has(story.slug))).toEqual([]);
-    expect(caseStudies.map((story) => story.slug)).toEqual(publicationOrder);
   });
 
-  it('sorts the collection projection while preserving homepage feature order', () => {
-    expect(collectionCaseStudies).toEqual(selectCoreCollectionCaseStudies(eligibleCaseStudies));
-    expect(otherWorkCaseStudies).toEqual(selectOtherWorkCaseStudies(eligibleCaseStudies));
-    expect(featuredCaseStudies).toEqual(selectFeaturedCaseStudies(eligibleCaseStudies));
+  it('sorts the collection newest first while preserving the configured homepage feature order', () => {
+    // YYYY-MM months sort as text; undated legacy stories come last.
+    const months = collectionCaseStudies.map((story) => story.completedAt ?? '');
+    expect(months).toEqual([...months].sort().reverse());
+
+    const eligibleSlugs = new Set(slugsOf(eligibleCaseStudies));
+    expect(slugsOf(featuredCaseStudies))
+      .toEqual(featuredCaseStudySlugs.filter((slug) => eligibleSlugs.has(slug)).slice(0, 3));
   });
 
   it('keeps every completed published story in the collection while preserving the selected homepage features', () => {
     const migratedSlugs = ['ai-project-planning-assistant', 'python-ci-workflow-automation'];
     expect(otherWorkCaseStudySlugs).toEqual([]);
     expect(otherWorkCaseStudies).toEqual([]);
-    expect(collectionCaseStudies).toHaveLength(eligibleCaseStudies.length);
-    expect(featuredCaseStudies).toEqual(selectFeaturedCaseStudies(eligibleCaseStudies));
+    expect(slugsOf(collectionCaseStudies).sort()).toEqual(slugsOf(eligibleCaseStudies).sort());
     expect(featuredCaseStudies.filter((story) => migratedSlugs.includes(story.slug))).toEqual([]);
-    const publishedMigrated = migratedSlugs.filter((slug) => getCaseStudyBySlug(slug));
-    publishedMigrated.forEach((slug) => {
-      expect(caseStudySlugs).toContain(slug);
-      expect(collectionCaseStudies.filter((story) => story.slug === slug)).toHaveLength(1);
-    });
   });
 
   it('should have required fields for each case study', () => {
@@ -171,15 +173,15 @@ describe('case study data validation', () => {
   it('should have valid image URLs', () => {
     caseStudies.forEach((caseStudy) => {
       if (caseStudy.image) {
-        expect(caseStudy.image.src).toBeTruthy();
-        expect(typeof caseStudy.image.src).toBe('string');
+        expect(caseStudy.image.src, caseStudy.slug)
+          .toMatch(/^\/assets\/case-studies\/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:avif|jpe?g|png|webp)$/);
       }
     });
   });
 
   it('should have non-empty alt text for images', () => {
     caseStudies.forEach((caseStudy) => {
-      if (caseStudy.image) expect(caseStudy.image.alt).toBeTruthy();
+      if (caseStudy.image) expect(caseStudy.image.alt.trim(), caseStudy.slug).not.toBe('');
     });
   });
 });

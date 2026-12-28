@@ -651,14 +651,33 @@ describe("contact email notification", () => {
     );
   });
 
-  it("builds a missing API key result that can be stored on the lead", async () => {
-    const result = await sendContactEmailNotification(lead, {
-      env: {},
-      fetch: vi.fn() as unknown as typeof fetch,
-      logger: { error: vi.fn() },
-    });
+  it.each([
+    [500, "pending", "Transient Resend API error 500: synthetic body"],
+    [429, "pending", "Transient Resend API error 429: synthetic body"],
+    [422, "resend_error", "Resend API returned 422: synthetic body"],
+  ])("stores a Resend HTTP %i response on the lead as %s", async (httpStatus, status, error) => {
+    vi.stubEnv("RESEND_API_KEY", "test-key");
+    vi.stubEnv("RESEND_FROM_EMAIL", "Portfolio Contact <hello@vivekapatel.com>");
+    const fetchSpy = vi.fn(async () => new Response("synthetic body", { status: httpStatus }));
+    vi.stubGlobal("fetch", fetchSpy);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { leadId: _leadId, ...fields } = lead;
+    const t = convexTest(schema, modules);
+    const id = await t.run(async (ctx) =>
+      ctx.db.insert("leads", {
+        ...fields,
+        createdAt: Date.now(),
+        emailNotificationStatus: "pending",
+        emailNotificationUpdatedAt: Date.now(),
+      }),
+    );
 
-    expect(result).toEqual({ status: "missing-api-key" });
+    await t.action(internal.leads.sendContactEmail, { leadId: id, ...fields });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const stored = await t.run(async (ctx) => ctx.db.get(id));
+    expect(stored?.emailNotificationStatus).toBe(status);
+    expect(stored?.emailNotificationError).toBe(error);
   });
 
   it("treats empty and whitespace-only env vars as unset and applies fallbacks", async () => {

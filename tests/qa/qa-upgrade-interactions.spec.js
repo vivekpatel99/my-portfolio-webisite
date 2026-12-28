@@ -219,7 +219,8 @@ test('Detection Bar keeps its purple border and configured logo', async ({ page 
       backdropFilter: computed.backdropFilter,
     };
   });
-  expect(headerStyles.borderBottom).toContain('139');
+  expect(headerStyles.borderBottom).toMatch(/^rgba\(139, 92, 246, 0\.38\)$/);
+  expect(headerStyles.backdropFilter).toContain('blur(14px)');
   
   // The configured logo is exposed through the home link.
   const vpMark = page.locator('header').getByRole('link', { name: 'Vivek Patel home' }).first();
@@ -321,7 +322,9 @@ test('craft signal surfaces: Case study cards have detection boxes', async ({ pa
   // Cards exist
   const cards = page.locator('#portfolio article.card');
   await expect(cards.first()).toBeVisible();
-  
+  await expect(cards.first()).toHaveClass(/(?:^|\s)detection-panel(?:\s|$)/);
+  await expect(cards.first().locator(':scope > .detection-label.cat')).toContainText('CASE STUDY');
+
   // Media area structure
   await expect(cards.first().locator('.media')).toBeVisible();
   
@@ -354,13 +357,14 @@ test('e2e: Home portfolio card → Case study detail → Back', async ({ page })
   await page.locator('#portfolio').scrollIntoViewIfNeeded();
   
   // Click first featured card
-  const firstCard = page.getByRole('link', { name: /Read case study:/i }).first();
-  const cardText = await firstCard.textContent();
+  const [story] = featuredCaseStudies;
+  const firstCard = page.locator('#portfolio').getByRole('link', { name: /Read case study:/i }).first();
   await firstCard.click();
-  
+
   // Should be on case study detail
-  await expect(page).toHaveURL(/\/project\/[^/]+\/?$/);
-  await expect(page.getByRole('heading').first()).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/project/${story.slug}/?$`));
+  await expect(page.getByRole('heading', { level: 1, name: story.title, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Page Not Found' })).toHaveCount(0);
   
   // Navigate back using browser back
   await page.goBack();
