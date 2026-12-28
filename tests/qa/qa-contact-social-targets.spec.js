@@ -1,6 +1,4 @@
 import { test, expect } from './qa-test.js';
-import fs from 'node:fs';
-import path from 'node:path';
 import { socialLinks } from '../../src/config/links.js';
 
 const profiles = [
@@ -32,12 +30,6 @@ test('contact social anchors provide 44px targets, visible focus and native link
       };
     }),
   }));
-  const phase = process.env.QA_CONTACT_SOCIAL_CAPTURE_PHASE;
-  const outputDir = process.env.QA_CONTACT_SOCIAL_OUTPUT_DIR;
-  if (phase) {
-    fs.writeFileSync(path.join(outputDir, `${phase}-${testInfo.project.name}.json`), JSON.stringify(measurements, null, 2));
-    await page.screenshot({ path: path.join(outputDir, `${phase}-${testInfo.project.name}.png`) });
-  }
   expect(measurements.viewport).toEqual(testInfo.project.use.viewport);
   expect(measurements.scrollWidth).toBeLessThanOrEqual(measurements.viewport.width);
   expect(measurements.anchors).toHaveLength(2);
@@ -64,7 +56,6 @@ test('contact social anchors provide 44px targets, visible focus and native link
     await expect(anchor).toHaveAttribute('rel', 'noopener noreferrer');
     await expect(anchor).not.toHaveCSS('outline-style', 'none');
     expect(await anchor.evaluate(element => parseFloat(getComputedStyle(element).outlineWidth))).toBeGreaterThanOrEqual(2);
-    if (phase) await page.screenshot({ path: path.join(outputDir, `${phase}-focus-${profile.name.split(' ')[0]}-${testInfo.project.name}.png`) });
   }
   for (const profile of profiles) {
     await context.route(profile.url, route => route.fulfill({ contentType: 'text/html', body: '<title>Synthetic profile destination</title>' }));

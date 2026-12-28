@@ -50,11 +50,11 @@ npm run verify
 
 ## Evidence
 
-Suites write JSON (and a few PNGs) under the temp directory each config creates (`QA_*_OUTPUT_DIR`, or a fresh tmp dir). Copy the command log to `/tmp/portfolio-verify/<suite>.log`. A proof shows the command, the exit code, and the resulting page state (URL, heading, the assertion that failed or passed). Do not use a test-only setter. Contact suites must not POST to production; budget QA asserts the submit count stays 0.
+All 11 suites share `tests/qa/qa-regression.config.js`. Each run writes Playwright results, and a JSON report for most suites, to `QA_*_OUTPUT_DIR` or to a unique `portfolio-<suite>-<pid>-<uuid>` directory under the system temp directory. The specs assert in place and do not save captures, except `qa-route-metadata.spec.js:34-35`, which still attaches a geometry JSON and a fallback PNG. `--list` writes nothing. Copy the command log to `/tmp/portfolio-verify/<suite>.log`. A proof shows the command, the exit code, and the resulting page state (URL, heading, the assertion that failed or passed). Do not use a test-only setter. Contact suites must not POST to production; budget QA asserts the submit count stays 0.
 
 ## Cleanup
 
-Kill the preview PID you started (`kill <pid>`). Do not `killall node` or `pkill vite`. Leave `/tmp/portfolio-verify/` and the suite temp dirs in place. `npm run qa:regressions` already kills a preview it started.
+Kill the preview PID you started (`kill <pid>`). Do not `killall node` or `pkill vite`. Leave `/tmp/portfolio-verify/` and the `portfolio-<suite>-*` temp dirs in place while they are evidence, including the JSON and PNG that `qa-route-metadata.spec.js:34-35` attaches. `npm run qa:regressions` already kills a preview it started.
 
 ## Feature map
 

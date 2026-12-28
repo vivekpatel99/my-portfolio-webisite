@@ -100,7 +100,7 @@ shards by browser family (two Chromium and three WebKit).
 lint, unit tests, the production build, and `npm run qa:regressions` in that
 order; CI runs the same scripts as separate jobs.
 
-Regression QA runs all 11 Playwright configs in four jobs against the validated
+Regression QA runs all 11 regression suites in four jobs against the validated
 production bundle. Each job starts one loopback Vite preview and runs its suites
 in sequence. A failed suite fails the job after the remaining suites run.
 CI uses four workers per suite with test-level parallelism. Local runs retain

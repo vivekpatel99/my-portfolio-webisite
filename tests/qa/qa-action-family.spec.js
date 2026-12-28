@@ -10,7 +10,8 @@ const routes = ['/', '/services/data-extraction-automation-sprint/', '/project/a
 const minimumTarget = 44 - 0.01;
 
 test.beforeEach(async ({ page }, testInfo) => {
-  await page.emulateMedia({ reducedMotion: testInfo.project.use.reducedMotion });
+  expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))
+    .toBe(testInfo.project.name.endsWith('-reduce'));
   await page.addInitScript(() => {
     localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
   });

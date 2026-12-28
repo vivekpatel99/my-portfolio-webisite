@@ -4,13 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from './qa-test.js';
 import { routeSeo } from '../../src/lib/seoConfig.js';
 
-const before = process.env.QA_COLOR_SCHEME_PHASE === 'before';
-const outputDir = process.env.QA_COLOR_SCHEME_OUTPUT_DIR;
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const routes = [...Object.keys(routeSeo), '/404.html', '/qa-missing-page/', '/services/qa-missing-service/', '/project/qa-missing-project/'];
 
 function assertThemeTags(tags, context) {
-  expect(tags, context).toEqual(before ? [] : ['#0C0D0D']);
+  expect(tags, context).toEqual(['#0C0D0D']);
 }
 
 async function themeTagsInHtml(page, html) {
@@ -26,32 +24,25 @@ test.beforeEach(async ({ page }, testInfo) => {
   });
 });
 
-test('every public and missing route declares the dark scheme in rendered and served HTML', async ({ page }, testInfo) => {
-  const observations = [];
+test('every public and missing route declares the dark scheme in rendered and served HTML', async ({ page }) => {
   for (const route of routes) {
     const response = await page.goto(route);
     await expect(page.locator('#site-footer'), route).toBeVisible();
-    await expect(page.locator('html'), route).toHaveCSS('color-scheme', before ? 'normal' : 'dark');
+    await expect(page.locator('html'), route).toHaveCSS('color-scheme', 'dark');
     const servedTags = await themeTagsInHtml(page, await response.text());
     const renderedTags = await page.locator('meta[name="theme-color"]').evaluateAll(tags => tags.map(tag => tag.content));
     assertThemeTags(servedTags, `${route} served HTML`);
     assertThemeTags(renderedTags, `${route} rendered HTML`);
-    observations.push({ route, scheme: await page.locator('html').evaluate(element => getComputedStyle(element).colorScheme), servedTags, renderedTags });
   }
-  fs.writeFileSync(path.join(outputDir, `${testInfo.project.name}-routes.json`), JSON.stringify(observations, null, 2));
 });
 
 test('built root, static routes, and 404 retain exactly one theme tag', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium-1440-no-preference', 'Static files are shared by all browser projects');
   const files = ['index.html', '404.html', ...Object.keys(routeSeo).filter(route => route !== '/').map(route => `${route.slice(1)}/index.html`)];
-  const observations = [];
   for (const file of files) {
     const html = fs.readFileSync(path.join(repoRoot, 'dist', file), 'utf8');
-    const tags = await themeTagsInHtml(page, html);
-    assertThemeTags(tags, `dist/${file}`);
-    observations.push({ file, tags });
+    assertThemeTags(await themeTagsInHtml(page, html), `dist/${file}`);
   }
-  fs.writeFileSync(path.join(outputDir, 'static-html.json'), JSON.stringify(observations, null, 2));
 });
 
 async function verifyContactControls({ page, browserName }, testInfo, { delayedTransition = false } = {}) {
@@ -71,12 +62,11 @@ async function verifyContactControls({ page, browserName }, testInfo, { delayedT
   if (delayedTransition) {
     await page.addStyleTag({ content: '.contact-detection-frame { transition-delay: 400ms; }' });
   }
-  const capturePrefix = `${testInfo.project.name}${delayedTransition ? '-delayed' : ''}`;
   await page.evaluate(() => document.fonts.ready);
   await page.mouse.move(0, 0);
-  const observations = [];
+  let initialControls = null;
 
-  async function capture(state, { focusId = null, budgetValue = '' } = {}) {
+  async function verifyState(state, { focusId = null, budgetValue = '' } = {}) {
     const reducedMotion = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
     expect(reducedMotion).toBe(testInfo.project.use.contextOptions.reducedMotion === 'reduce');
     let controls;
@@ -115,8 +105,7 @@ async function verifyContactControls({ page, browserName }, testInfo, { delayedT
         expect(Math.abs(Number(frameBackground[4] ?? 1) - (focused ? 0.07 : 0.025))).toBeLessThanOrEqual(1 / 255);
       }
     }).toPass({ timeout: 10_000 });
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
-    expect(overflow).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     for (const control of controls) {
       expect(control.rect.x).toBeGreaterThanOrEqual(0);
       expect(control.rect.x + control.rect.width).toBeLessThanOrEqual(page.viewportSize().width);
@@ -138,25 +127,22 @@ async function verifyContactControls({ page, browserName }, testInfo, { delayedT
       } else {
         expect(control.color).toBe('rgb(255, 255, 255)');
       }
-      if (observations.length) {
-        const initialRect = observations[0].controls.find(initial => initial.id === control.id).rect;
+      if (initialControls) {
+        const initialRect = initialControls.find(initial => initial.id === control.id).rect;
         for (const dimension of ['x', 'width', 'height']) {
           expect(Math.abs(control.rect[dimension] - initialRect[dimension]), `${state} ${control.id} ${dimension}`).toBeLessThanOrEqual(0.5);
         }
       }
     }
-    observations.push({ state, reducedMotion, controls, overflow });
-    for (const id of ['budget', 'description']) {
-      await page.locator(`#${id}`).locator('..').screenshot({ path: path.join(outputDir, `${capturePrefix}-${state}-${id}.png`), animations: 'disabled', caret: 'hide' });
-    }
+    initialControls ??= controls;
   }
 
-  await capture('default');
+  await verifyState('default');
   const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
   await page.getByLabel('Email Address *').focus();
   await page.keyboard.press(tab);
   await expect(budget).toBeFocused();
-  await capture('select-focused', { focusId: 'budget' });
+  await verifyState('select-focused', { focusId: 'budget' });
   await budget.press('Space');
   await expect(page.getByRole('listbox')).toBeVisible();
   await page.keyboard.press('ArrowDown');
@@ -167,16 +153,15 @@ async function verifyContactControls({ page, browserName }, testInfo, { delayedT
   await page.keyboard.press(tab);
   await expect(description).toBeFocused();
   await expect(budget).toContainText('< €5,000');
-  await capture('textarea-focused', { focusId: 'description', budgetValue: '< €5k' });
+  await verifyState('textarea-focused', { focusId: 'description', budgetValue: '< €5k' });
   await page.keyboard.type('Synthetic QA project description.');
   await expect(description).toHaveValue('Synthetic QA project description.');
   await page.keyboard.press(tab);
   await expect(page.getByRole('button', { name: /Send project request/i })).toBeFocused();
   await expect(budget).toContainText('< €5,000');
-  await capture('populated', { budgetValue: '< €5k' });
+  await verifyState('populated', { budgetValue: '< €5k' });
   expect(await page.evaluate(() => window.__qaNativeSubmitCount)).toBe(0);
   expect(mutationRequests).toEqual([]);
-  fs.writeFileSync(path.join(outputDir, `${capturePrefix}-contact.json`), JSON.stringify(observations, null, 2));
 }
 
 test('contact controls preserve layout, visual states, and keyboard access', async ({ page, browserName }, testInfo) => {
