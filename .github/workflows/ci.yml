@@ -241,18 +241,30 @@ jobs:
         run: |
           set -euo pipefail
 
-          npm run preview -- --host 127.0.0.1 --port 3000 &
+          # Run Vite directly so the PID is the server, not an npm wrapper.
+          node ./node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 3000 --strictPort &
           preview_pid=$!
-          trap 'kill "$preview_pid"' EXIT
+          cleanup() {
+            if kill -0 "$preview_pid" 2>/dev/null; then
+              kill "$preview_pid" 2>/dev/null || true
+            fi
+            wait "$preview_pid" || true
+          }
+          trap cleanup EXIT
 
           for i in {1..30}; do
-            if curl --fail --silent --show-error "$QA_PREVIEW_URL" >/dev/null; then
+            if ! kill -0 "$preview_pid" 2>/dev/null; then
+              echo "Vite preview exited before becoming ready" >&2
+              exit 1
+            fi
+            if curl --fail --silent "$QA_PREVIEW_URL" >/dev/null; then
               break
             fi
             sleep 1
           done
 
           curl --fail --silent --show-error "$QA_PREVIEW_URL" >/dev/null
+          kill -0 "$preview_pid"
           if [[ "${{ matrix.browser }}" == "chromium" && "${{ matrix.shard }}" == "1" ]]; then
             npm run qa:seo
           fi

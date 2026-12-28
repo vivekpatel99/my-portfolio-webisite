@@ -1,24 +1,141 @@
+const blankLine = /^[ \t]*$/;
+const indentedLine = /^(?: {4}| {0,3}\t)/;
+const listItem = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/;
+// Blocks that hold no paragraph: headings, rules and comments starting a line.
+const nonParagraph = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|<!--|[-=*_][-=*_ \t]*$)/;
+const containerOrHtml = /^ {0,3}(?:[>|]|<[a-z/!?])/i;
+const htmlBlockTag = /^(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)$/i;
+const htmlAttr = /^[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?/;
+const type1Close = /<\/(?:pre|script|style|textarea)>/i;
+
+function openingFence(line) {
+  const match = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+  return match && (match[1][0] === '~' || !match[2].includes('`')) ? match[1] : null;
+}
+
+function completeHtmlTag(text) {
+  const close = text.match(/^<\/([A-Za-z][A-Za-z0-9-]*)[ \t]*>[ \t]*$/);
+  if (close) return close[1];
+  const open = text.match(/^<([A-Za-z][A-Za-z0-9-]*)/);
+  if (!open) return null;
+  let index = open[0].length;
+  for (let match = text.slice(index).match(htmlAttr); match; match = text.slice(index).match(htmlAttr)) {
+    index += match[0].length;
+  }
+  return /^[ \t]*\/?>[ \t]*$/.test(text.slice(index)) ? open[1] : null;
+}
+
+// CommonMark 4.6 HTML-block start. Type 7 cannot interrupt a paragraph.
+function htmlBlockStart(line, inParagraph) {
+  const rest = line.match(/^ {0,3}(.*)$/)[1];
+  if (/^<(?:pre|script|style|textarea)(?:[ \t>]|$)/i.test(rest)) return 1;
+  if (rest.startsWith('<!--')) return 2;
+  if (rest.startsWith('<?')) return 3;
+  if (rest.startsWith('<![CDATA[')) return 5;
+  if (/^<![A-Z]/.test(rest)) return 4;
+  const block = rest.match(/^<\/?([A-Za-z][\w-]*)(?:[ \t>]|$|\/>)/);
+  if (block && htmlBlockTag.test(block[1])) return 6;
+  const tag = completeHtmlTag(rest);
+  return !inParagraph && tag && !/^(?:pre|script|style|textarea)$/i.test(tag) ? 7 : 0;
+}
+
+function htmlBlockEnds(type, line) {
+  if (type === 1) return type1Close.test(line);
+  if (type === 2) return line.includes('-->');
+  if (type === 3) return line.includes('?>');
+  if (type === 4) return line.includes('>');
+  if (type === 5) return line.includes(']]>');
+  return false;
+}
+
+const endsParagraph = (line) => [blankLine, listItem, nonParagraph, containerOrHtml].some((pattern) => pattern.test(line))
+  || openingFence(line) !== null;
+
+// Finds the exact-length closing backtick run, never looking past the paragraph.
+function codeSpanEnd(lines, start, column, length, inParagraph) {
+  for (let index = start; index < lines.length; index += 1) {
+    if (index > start && (!inParagraph || endsParagraph(lines[index]))) return null;
+    const offset = index === start ? column : 0;
+    for (const run of lines[index].slice(offset).matchAll(/`+/g)) {
+      if (run[0].length === length) return { index, column: offset + run.index + length };
+    }
+  }
+  return null;
+}
+
+// ponytail: blockquote and list contents are not parsed as nested documents.
+// Ambiguous cases keep comments active, so the PR check fails instead of
+// accepting a hidden declaration. Use a Markdown parser if that is too strict.
 export function issueReferences(body = '') {
   const references = { closes: [], refs: [], noIssue: false };
+  const lines = (body ?? '').split(/\r?\n/);
   let fence = null;
   let inComment = false;
-  for (const rawLine of (body ?? '').split(/\r?\n/)) {
+  let inParagraph = false;
+  let inList = false;
+  let span = null;
+  let html = 0;
+  for (const [index, rawLine] of lines.entries()) {
     if (fence) {
       const end = rawLine.match(/^ {0,3}(`{3,}|~{3,})([ \t]*)$/);
       if (end && end[1][0] === fence[0] && end[1].length >= fence.length) fence = null;
       continue;
     }
+    if (span && index < span.index) continue;
+    if (html >= 6 && blankLine.test(rawLine)) html = 0;
     let line = '';
-    for (const part of rawLine.split(/(<!--|-->)/)) {
-      if (part === '<!--') inComment = true;
-      else if (part === '-->' && inComment) inComment = false;
-      else if (!inComment) line += part;
+    let position = 0;
+    if (span) {
+      // Keep a backtick so text after a multiline span is not a standalone line.
+      line = '`';
+      position = span.column;
+      span = null;
+    } else if (!inComment && !html) {
+      fence = openingFence(rawLine);
+      if (fence) {
+        inParagraph = false;
+        continue;
+      }
+      html = htmlBlockStart(rawLine, inParagraph);
+      if (html) inParagraph = false;
+      else {
+        // Indented code cannot interrupt a paragraph, and list content is also indented.
+        if (indentedLine.test(rawLine) && !inParagraph && !inList) continue;
+        inList = listItem.test(rawLine) || (inList && (inParagraph || /^(?:[ \t]|$)/.test(rawLine)));
+        inParagraph = !blankLine.test(rawLine) && !nonParagraph.test(rawLine);
+      }
+    } else if (html) inParagraph = false;
+    while (position < rawLine.length) {
+      if (inComment) {
+        const end = rawLine.indexOf('-->', position);
+        if (end === -1) break;
+        inComment = false;
+        position = end + 3;
+      } else if (rawLine.startsWith('<!--', position)) {
+        inComment = true;
+        // Resume at the opening dashes because <!--> and <!---> are complete comments.
+        position += 2;
+      } else if (!html && rawLine[position] === '`') {
+        const length = rawLine.slice(position).match(/^`+/)[0].length;
+        const end = codeSpanEnd(lines, index, position + length, length, inParagraph);
+        if (end && end.index > index) {
+          span = end;
+          line += rawLine.slice(position);
+          break;
+        }
+        const next = end?.column ?? position + length;
+        line += rawLine.slice(position, next);
+        position = next;
+      } else if (html) {
+        line += rawLine[position];
+        position += 1;
+      } else {
+        const length = rawLine[position] === '\\' ? 2 : 1;
+        line += rawLine.slice(position, position + length);
+        position += length;
+      }
     }
-    const delimiter = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
-    if (delimiter && (delimiter[1][0] === '~' || !delimiter[2].includes('`'))) {
-      fence = delimiter[1];
-      continue;
-    }
+    if (html && html < 6 && htmlBlockEnds(html, rawLine)) html = 0;
     const match = line.match(/^ {0,3}(?:- )?(close[sd]?|fix(?:es|ed)?|resolve[sd]?|refs)\s*:?\s+#([1-9]\d*)\.?\s*$/i);
     if (match) {
       const key = match[1].toLowerCase() === 'refs' ? 'refs' : 'closes';
