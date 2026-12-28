@@ -4,7 +4,7 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Header from './Header';
 import Footer from './Footer';
@@ -285,6 +285,26 @@ describe('Header', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.getElementById('main-content').hasAttribute('inert')).toBe(false);
     expect(document.getElementById('site-footer').hasAttribute('inert')).toBe(false);
+  });
+
+  it('pushes a history entry when either logo is clicked on the home route, and closes the drawer', () => {
+    const LocationProbe = () => <output data-testid="navigation">{`${useNavigationType()} ${useLocation().key}`}</output>;
+    render(<MemoryRouter initialEntries={['/']}><Header /><LocationProbe /></MemoryRouter>);
+    const navigation = () => screen.getByTestId('navigation').textContent;
+
+    fireEvent.click(screen.getByRole('link', { name: 'Vivek Patel home' }));
+    const barNavigation = navigation();
+    expect(barNavigation).toMatch(/^PUSH /);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    const drawerLogo = within(screen.getByRole('dialog')).getByRole('link', { name: 'Vivek Patel home' });
+    expect(fireEvent.click(drawerLogo, { ctrlKey: true })).toBe(true);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(drawerLogo);
+    expect(navigation()).toMatch(/^PUSH /);
+    expect(navigation()).not.toBe(barNavigation);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Toggle navigation menu' }));
   });
 
   it('shows the logo instead of a VP text mark', () => {

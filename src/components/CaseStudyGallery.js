@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { DetectionLabel } from './DetectionFrame.js';
 import { caseStudyDisplaySrc, galleryThumbnailSrc } from '../lib/caseStudyThumbnails.js';
 const h = React.createElement;
-export { caseStudyDisplaySrc, galleryThumbnailSrc };
 
 // Wide canvases own the inline stage; 4:3 is the floor so portrait media stay framed.
 export function galleryStageAspectRatio(media = {}) {

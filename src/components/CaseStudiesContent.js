@@ -5,10 +5,6 @@ import { collectionCaseStudies, ongoingCaseStudies } from '../data/caseStudies.j
 import CaseStudyCollection from './CaseStudyCollection.js';
 import OngoingCaseStudies from './OngoingCaseStudies.js';
 
-const prototypeJumpLabel = (count) => (
-  count === 1 ? '1 prototype in progress' : `${count} prototypes in progress`
-);
-
 const CaseStudiesContent = ({ stories, ongoingStories = ongoingCaseStudies }) => {
   const german = useLocale() === 'de';
   return React.createElement(
@@ -35,7 +31,7 @@ const CaseStudiesContent = ({ stories, ongoingStories = ongoingCaseStudies }) =>
             React.createElement(
               'a',
               { href: '#in-progress', className: 'text-[#8B5CF6] underline decoration-[#8B5CF6]/40 underline-offset-4' },
-              prototypeJumpLabel(ongoingStories.length),
+              ongoingStories.length === 1 ? '1 prototype in progress' : `${ongoingStories.length} prototypes in progress`,
             ),
           )
           : null,

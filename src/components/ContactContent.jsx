@@ -5,7 +5,6 @@ import { socialLinks } from '@/config/links';
 import { contactCopy } from '@/lib/contactCopy';
 import { useLocale } from '@/lib/locale.js';
 
-// Custom logo components for platform links
 const UpworkIcon = (props) => (
   <svg className="w-6 h-6" viewBox="0 0 24 24" fill="currentColor" {...props}>
     <path d="M18.561 13.158c-1.102 0-2.135-.467-3.074-1.227l.228-1.076.008-.042c.207-1.143.849-3.06 2.839-3.06 1.492 0 2.703 1.212 2.703 2.703-.001 1.489-1.212 2.702-2.704 2.702zm0-8.14c-2.539 0-4.51 1.649-5.31 4.366-1.22-1.834-2.148-4.036-2.687-5.892H7.828v7.112c-.002 1.406-1.141 2.546-2.547 2.548-1.405-.002-2.543-1.143-2.545-2.548V3.492H0v7.112c0 2.914 2.37 5.303 5.281 5.303 2.913 0 5.283-2.389 5.283-5.303v-1.19c.529 1.107 1.182 2.229 1.974 3.221l-1.673 7.873h2.797l1.213-5.71c1.063.679 2.285 1.109 3.686 1.109 3 0 5.439-2.452 5.439-5.45 0-3-2.439-5.439-5.439-5.439z" />
@@ -35,7 +34,6 @@ export default function ContactContent({ children }) {
   return (
       <section className="contact relative bg-[#0C0D0D] text-white py-12 px-7 md:px-10 min-h-[900px]">
         <div className="inner relative z-[2] max-w-[1100px] mx-auto">
-          {/* Hero */}
           <div className="hero text-center max-w-[720px] mx-auto mb-7">
             <h1 className="text-[clamp(1.75rem,3.6vw,2.85rem)] font-bold tracking-[-0.02em] leading-[1.1] uppercase mb-[14px]">
               {copy.titleLead} <span className="accent text-[#8B5CF6]">{copy.titleAccent}</span>
@@ -45,7 +43,6 @@ export default function ContactContent({ children }) {
             </p>
           </div>
 
-          {/* Proof strip */}
           <ul className="proof flex flex-wrap justify-center gap-7 mb-3">
             <li className="flex items-center gap-[10px]">
               <span className="num text-[1.35rem] font-bold text-[#8B5CF6]">100%</span>
@@ -69,9 +66,7 @@ export default function ContactContent({ children }) {
             </a>
           </p>
 
-          {/* Layout: aside + form */}
           <div className="layout grid grid-cols-1 md:grid-cols-[0.82fr_1.18fr] gap-7 items-start">
-            {/* Aside */}
             <div className="aside detection-panel bg-[rgba(255,255,255,0.03)] p-6 px-[22px]">
               <DetectionLabel aria-hidden="true">{copy.processLabel}</DetectionLabel>
               <h2 className="text-[1.15rem] font-bold uppercase tracking-[-0.01em] mb-[18px]">
@@ -96,11 +91,9 @@ export default function ContactContent({ children }) {
               </div>
             </div>
 
-            {/* Form panel with detection box */}
             {children}
           </div>
 
-          {/* Platform links */}
           <div className="text-center mt-24">
             <h2 className="text-xl font-bold text-white mb-8 uppercase">
               {copy.platforms}

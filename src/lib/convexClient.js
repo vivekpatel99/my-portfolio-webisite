@@ -13,14 +13,6 @@ const CONVEX_CLOUD_HOST_PATTERN =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)?\.convex\.cloud$/;
 const EXPLICIT_PORT_PATTERN = /^https?:\/\/[^/?#]+:\d+(?=[/?#]|$)/i;
 
-function isConvexCloudHost(hostname) {
-  return CONVEX_CLOUD_HOST_PATTERN.test(hostname);
-}
-
-function hasExplicitPort(value) {
-  return EXPLICIT_PORT_PATTERN.test(value);
-}
-
 function describeConvexUrlIssue(rawUrl, { isProduction } = {}) {
   const value = typeof rawUrl === 'string' ? rawUrl.trim() : '';
 
@@ -55,7 +47,7 @@ function describeConvexUrlIssue(rawUrl, { isProduction } = {}) {
     return 'Production VITE_CONVEX_URL must use https://.';
   }
 
-  if (isProduction && !isConvexCloudHost(normalizedHost)) {
+  if (isProduction && !CONVEX_CLOUD_HOST_PATTERN.test(normalizedHost)) {
     return 'Production VITE_CONVEX_URL must point to a convex.cloud deployment.';
   }
 
@@ -63,7 +55,7 @@ function describeConvexUrlIssue(rawUrl, { isProduction } = {}) {
     return 'Production VITE_CONVEX_URL must not include credentials.';
   }
 
-  if (isProduction && hasExplicitPort(value)) {
+  if (isProduction && EXPLICIT_PORT_PATTERN.test(value)) {
     return 'Production VITE_CONVEX_URL must not include an explicit port.';
   }
 

@@ -27,7 +27,6 @@ const CTA = () => {
         <div className="actions flex flex-col items-center gap-[22px]">
           <Link
             to={localizedPath("/contact/", locale)}
-            aria-label={requestEstimate}
             className="action-field detection-panel detection-action detection-action--primary detection-action--large inline-flex w-full sm:w-[420px]"
           >
             <DetectionLabel className="field-meta" aria-hidden="true">

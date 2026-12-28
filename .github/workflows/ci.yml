@@ -19,7 +19,7 @@ permissions:
 env:
   CI: true
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  VITE_CONVEX_URL: ${{ vars.VITE_CONVEX_URL || vars.PRODUCTION_CONVEX_URL || vars.CONVEX_URL || secrets.VITE_CONVEX_URL || secrets.PRODUCTION_CONVEX_URL || secrets.CONVEX_URL }}
+  VITE_CONVEX_URL: ${{ secrets.VITE_CONVEX_URL }}
 jobs:
   changes:
     runs-on: ubuntu-latest
