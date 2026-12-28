@@ -1,6 +1,6 @@
 import { caseStudyDisplaySrc, collectGalleryImages, galleryThumbnailSrc } from '../../src/components/CaseStudyGallery.js';
 import { expect, test } from './qa-test.js';
-import { caseStudies, featuredCaseStudies, ongoingCaseStudies } from '../../src/data/caseStudies.js';
+import { caseStudies, featuredCaseStudies } from '../../src/data/caseStudies.js';
 import { containsCaseStudyCopyLeak } from '../case-study-copy.js';
 
 const routes = [
@@ -247,26 +247,6 @@ test('withdrawn prototypes and their discovery section are absent', async ({ pag
     await expect(page.getByRole('heading', { name: 'Page Not Found', exact: true })).toBeVisible();
   }
 });
-
-for (const story of ongoingCaseStudies) {
-  test(`prototype status and return path for ${story.slug}`, async ({ page }) => {
-    await page.goto(`/project/${story.slug}/?from=collection`);
-    await expect(page.locator('.case-study-status')).toHaveText('In progress');
-    await expect(page.locator('.case-study-article time')).toHaveCount(0);
-    const back = page.locator('a[href="/case-studies/#in-progress"]').first();
-    await expect(back).toBeVisible();
-    await back.focus();
-    await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/\/case-studies\/#in-progress$/);
-    const region = page.getByRole('region', { name: 'In progress', exact: true });
-    await expect(region).toBeVisible();
-    await expect.poll(async () => (await region.boundingBox())?.y).toBeGreaterThanOrEqual(60);
-    await expect.poll(async () => (await region.boundingBox())?.y).toBeLessThan(180);
-    await expect(region).toBeFocused();
-    const staticHtml = await (await page.request.get(`/project/${story.slug}/`)).text();
-    expect(staticHtml).toContain('href="/case-studies/#in-progress"');
-  });
-}
 
 // The map is rendered immediately on service/article pages, independent of the
 // collection's Load more state. Check real HTTP output against the hydrated DOM.

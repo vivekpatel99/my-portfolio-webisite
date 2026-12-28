@@ -14,10 +14,10 @@ No screenshot, video, browser-storage state, trace archive, attachment, raw erro
 To reproduce the boundary with a synthetic failed report containing forbidden sentinel strings, run:
 
 ```bash
-npm run qa:artifacts:verify
+npx vitest run tools/sanitize-playwright-artifacts.test.js
 ```
 
-The command writes only to a temporary directory, verifies the two reconstructed JSON documents contain no sentinels, then removes that directory.
+The tests write only to temporary directories, verify the two reconstructed JSON documents contain no sentinels, then remove those directories.
 
 For an existing local Playwright report, reconstruct and validate the exact staged files with:
 

@@ -203,7 +203,3 @@ test('invalid email is rejected before Convex mutation', async ({ page }) => {
   await expect(page.locator('#description')).toHaveValue('This should never reach Convex.');
   expect(convexMutationRequests).toEqual([]);
 });
-
-test.skip('live contact submit creates a Convex lead/email; run qa-contact-live.spec.js with QA_LIVE_CONTACT_SUBMIT=1', async () => {
-  // Intentionally skipped in the passive suite.
-});

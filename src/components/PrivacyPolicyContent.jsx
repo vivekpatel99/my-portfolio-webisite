@@ -13,7 +13,7 @@ export default function PrivacyPolicyContent() {
         <h1 className="text-4xl md:text-5xl font-bold text-white mb-8">{copy.title}</h1>
         <p className="text-gray-400 mb-6">{copy.updated}</p>
 
-        <div className="prose prose-invert prose-lg max-w-none text-gray-300 space-y-6">
+        <div className="text-gray-300 space-y-6">
           <p>{copy.introduction}</p>
 
           <h2 className="text-2xl font-bold text-white mt-8">{copy.controllerHeading}</h2>

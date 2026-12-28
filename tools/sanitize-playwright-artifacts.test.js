@@ -63,7 +63,7 @@ describe('sanitized Playwright QA artifacts', () => {
         durationMs: 60_000,
       }],
     });
-    expect(serialized).not.toMatch(/QA_SECRET_SENTINEL|Injected title|raw stack|localStorage|trace\.zip/);
+    expect(serialized).not.toMatch(/QA_SECRET_SENTINEL|Injected title|raw stack|localStorage|trace\.zip|stdout/);
   });
 
   it.each([

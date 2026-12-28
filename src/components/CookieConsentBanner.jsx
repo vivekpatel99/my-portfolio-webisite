@@ -80,12 +80,10 @@ const CookieConsentBanner = ({ onConsent, show, onHide, onReservedBottomChange }
     }
 
     previousFocusRef.current = document.activeElement;
-    const scheduleFocus = window.requestAnimationFrame || ((callback) => window.setTimeout(callback, 0));
-    const cancelFocus = window.cancelAnimationFrame || window.clearTimeout;
-    const focusFrame = scheduleFocus(() => bannerRef.current?.focus({ preventScroll: true }));
+    const focusFrame = window.requestAnimationFrame(() => bannerRef.current?.focus({ preventScroll: true }));
 
     return () => {
-      cancelFocus(focusFrame);
+      window.cancelAnimationFrame(focusFrame);
       previousFocusRef.current?.focus?.({ preventScroll: true });
     };
   }, [isManaging, show]);
