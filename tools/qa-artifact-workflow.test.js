@@ -56,12 +56,24 @@ describe('parallel CI and sanitized QA artifacts', () => {
     }
   });
 
-  it('splits contact lifecycle QA into three independent shards', () => {
+  it('splits contact lifecycle QA into balanced browser-family shards without dropping a project', async () => {
     const contact = workflow.jobs['contact-qa'];
     expect(contact.strategy['fail-fast']).toBe(false);
-    expect(contact.strategy.matrix.shard).toEqual([1, 2, 3]);
+    const legs = contact.strategy.matrix.include;
+    for (const browser of ['chromium', 'webkit']) {
+      const family = legs.filter((leg) => leg.browser === browser);
+      expect(family.map((leg) => leg.shard)).toEqual(Array.from({ length: family[0].shards }, (_, i) => i + 1));
+      expect(new Set(family.map((leg) => leg.shards)).size).toBe(1);
+    }
+    expect(legs.every((leg) => ['chromium', 'webkit'].includes(leg.browser))).toBe(true);
     expect(namedStep('contact-qa', 'Run mocked contact lifecycle QA').run)
-      .toBe('npm run qa:contact-lifecycle -- --shard=${{ matrix.shard }}/3');
+      .toBe('npm run qa:contact-lifecycle:${{ matrix.browser }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }}');
+
+    const { scripts } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+    const { default: contactConfig } = await import('../tests/qa/qa-contact-lifecycle.config.js');
+    const projects = (script) => [...script.matchAll(/--project=(\S+)/g)].map((match) => match[1]).sort();
+    expect([...projects(scripts['qa:contact-lifecycle:chromium']), ...projects(scripts['qa:contact-lifecycle:webkit'])].sort())
+      .toEqual(contactConfig.projects.map((project) => project.name).sort());
   });
 
   it('shares one complete production build with balanced passive browser shards', () => {
