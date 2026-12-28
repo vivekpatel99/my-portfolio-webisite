@@ -1,5 +1,6 @@
 import { caseStudies } from '../../src/data/caseStudies.js';
-import { caseStudyDisplaySrc, collectGalleryImages } from '../../src/components/CaseStudyGallery.js';
+import { collectGalleryImages } from '../../src/components/CaseStudyGallery.js';
+import { caseStudyDisplaySrc } from '../../src/lib/caseStudyThumbnails.js';
 import { expect, test } from './qa-test.js';
 import { assertVisualLayout } from './visual-layout.js';
 import { HOURLY_RATE_LABEL } from '../../src/config/pricing.js';

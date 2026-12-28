@@ -12,9 +12,7 @@ const About = () => {
           {german ? 'ÜBER' : 'WHO I'} <span className="text-[#8B5CF6]">{german ? 'MICH' : 'AM'}</span>
         </DetectionHeading>
 
-        {/* Dual field columns */}
         <div className="dual quiet-grid grid md:grid-cols-[1fr_1.15fr] gap-[18px] mb-12">
-          {/* Photo field */}
           <article className="field detection-panel relative p-[22px] px-6 pb-[26px] bg-transparent md:min-h-[320px]">
             <DetectionLabel>{german ? 'Porträt' : 'Portrait'}</DetectionLabel>
             <div className="photo-area aspect-[4/3] bg-[#161718] overflow-hidden">
@@ -31,7 +29,6 @@ const About = () => {
             </div>
           </article>
 
-          {/* Bio field */}
           <article className="field detection-panel relative p-[22px] px-6 pb-[26px] bg-transparent min-h-[320px]">
             <DetectionLabel>
               BIO · <em className="not-italic text-[#a78bfa]">{german ? 'FELD' : 'FIELD'}</em>
@@ -60,7 +57,6 @@ const About = () => {
           </article>
         </div>
 
-        {/* When you hire me */}
         <div className="hire-head mb-5">
           <DetectionHeading label={german ? 'Projektablauf' : 'Delivery'} className="text-[clamp(1.85rem,3.4vw,2.75rem)] font-bold tracking-[-0.02em] leading-[1.1] uppercase mb-3">
             {german ? 'IHR' : 'WHEN YOU'} <span className="text-[#8B5CF6]">{german ? 'PROJEKT MIT MIR' : 'HIRE ME'}</span>
@@ -70,7 +66,6 @@ const About = () => {
           </p>
         </div>
 
-        {/* Quiet numbered mono list */}
         <div className="hire-list flex flex-col border-t border-[rgba(255,255,255,0.08)]">
           <div className="hire-row grid md:grid-cols-[72px_200px_1fr] gap-5 items-baseline py-[18px] border-b border-[rgba(255,255,255,0.06)]">
             <div className="hire-num font-mono text-[11px] tracking-[0.12em] text-[#a78bfa]">01</div>
@@ -94,7 +89,6 @@ const About = () => {
           </div>
         </div>
 
-        {/* Process quiet */}
         <div className="process-quiet mt-10 pt-7 border-t border-[rgba(255,255,255,0.06)]">
           <DetectionHeading label={german ? 'Vorgehen' : 'Process'} className="text-[1.35rem] font-bold tracking-[-0.02em] leading-[1.1] uppercase mb-[18px]">
             {german ? 'MEIN' : 'MY'} <span className="text-[#8B5CF6]">{german ? 'ABLAUF' : 'PROCESS'}</span>

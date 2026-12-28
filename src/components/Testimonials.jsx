@@ -172,10 +172,9 @@ const Testimonials = () => {
                             {german ? 'KUNDENSTIMME' : 'TESTIMONIAL'} · <b className="font-medium">{clientName}</b>
                         </DetectionLabel>
 
-                        {/* Quote area */}
                         <article className="quote-area py-[24px] md:py-[34px] px-5 md:px-12 flex flex-col flex-1">
                             <div className="project font-mono mt-2 text-[#9ca3af] text-[10px]">
-                                {german ? 'PROJEKT' : 'PROJECT'} · <span lang="en" className="text-[#c1b8da]">{testimonial.projectTitle || testimonial.project || 'Automated Data Extraction Workflow'}</span>
+                                {german ? 'PROJEKT' : 'PROJECT'} · <span lang="en" className="text-[#c1b8da]">{testimonial.projectTitle || 'Automated Data Extraction Workflow'}</span>
                             </div>
                             <blockquote lang="en" className="quote mt-[19px] max-w-[790px] text-[clamp(1.2rem,2.35vw,2.12rem)] leading-[1.42] tracking-[-0.025em] font-[430]">
                                 <span className="text-[#8B5CF6] mr-[5px]">“</span>

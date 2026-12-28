@@ -3,7 +3,7 @@ import { m } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from "@/components/ui/checkbox.jsx";
 import { Cookie, X, Settings } from 'lucide-react';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Root as Collapsible, CollapsibleContent, CollapsibleTrigger } from "@radix-ui/react-collapsible";
 import { toast } from '@/components/ui/use-toast';
 import {
   DEFAULT_COOKIE_CONSENT_PREFERENCES,
@@ -26,10 +26,6 @@ const CookieConsentBanner = ({ onConsent, show, onHide, onReservedBottomChange }
   const settingsRef = useRef(null);
   const previousFocusRef = useRef(null);
   const entranceOffset = useReducedMotionPreference() ? 0 : BANNER_ENTRANCE_OFFSET_PX;
-
-  useEffect(() => {
-    if (!isManaging) setSettingsOpen(false);
-  }, [isManaging]);
 
   // Untransformed dimensions keep the entry motion from changing the reserved space.
   useLayoutEffect(() => {
@@ -98,6 +94,12 @@ const CookieConsentBanner = ({ onConsent, show, onHide, onReservedBottomChange }
     return savedPreferences;
   };
 
+  const closeBanner = () => {
+    setIsManaging(false);
+    setSettingsOpen(false);
+    if(onHide) onHide();
+  };
+
   const handleSavePreferences = () => {
     persistPreferences(preferences);
     toast({
@@ -107,28 +109,21 @@ const CookieConsentBanner = ({ onConsent, show, onHide, onReservedBottomChange }
         de: { title: consentCopy.de.saved, description: consentCopy.de.savedDescription },
       },
     });
-    setIsManaging(false);
-    if(onHide) onHide();
+    closeBanner();
   };
 
   const handleAcceptAll = () => {
     const allAccepted = { necessary: true, analytics: true };
     setPreferences(allAccepted);
     persistPreferences(allAccepted);
-    setIsManaging(false);
-    if(onHide) onHide();
+    closeBanner();
   };
 
   const handleRejectAll = () => {
     const allRejected = { necessary: true, analytics: false };
     setPreferences(allRejected);
     persistPreferences(allRejected);
-    setIsManaging(false);
-    if(onHide) onHide();
-  };
-
-  const handleClose = () => {
-    handleRejectAll();
+    closeBanner();
   };
   
   const handleToggle = (key) => {
@@ -207,7 +202,7 @@ const CookieConsentBanner = ({ onConsent, show, onHide, onReservedBottomChange }
               </CollapsibleContent>
             </Collapsible>
 
-            <button onClick={handleClose} className="detection-utility flex-shrink-0 w-11 h-11 flex items-center justify-center text-gray-400 hover:text-white transition-colors" aria-label={copy.close}>
+            <button onClick={handleRejectAll} className="detection-utility flex-shrink-0 w-11 h-11 flex items-center justify-center text-gray-400 hover:text-white transition-colors" aria-label={copy.close}>
               <X size={20} />
             </button>
           </div>

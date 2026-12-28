@@ -38,11 +38,14 @@ const Header = ({ staticNavigation = false }) => {
 
   const currentPage = findTranslatedRoute(location.pathname);
   const targetLocale = locale === 'en' ? 'de' : 'en';
+  const closeMenuOnNavigate = (event) => {
+    if (!isModifiedClick(event)) setIsOpen(false);
+  };
   const languageSwitch = currentPage ? (
     <Link
       to={localizedPath(`${location.pathname}${location.search}${location.hash}`, targetLocale)}
       state={location.state}
-      onClick={(event) => { if (!isModifiedClick(event)) setIsOpen(false); }}
+      onClick={closeMenuOnNavigate}
       lang={targetLocale}
       hrefLang={targetLocale}
       className="detection-utility inline-flex min-h-11 items-center self-start px-2 text-sm text-[#d1d5db] hover:text-white"
@@ -70,7 +73,6 @@ const Header = ({ staticNavigation = false }) => {
       return undefined;
     }
 
-    // Restore focus for a11y. Blur co-actor before focus.
     if (document.activeElement && document.activeElement !== document.body) {
       document.activeElement.blur();
     }
@@ -186,19 +188,6 @@ const Header = ({ staticNavigation = false }) => {
     }
   };
 
-  const handleHomeClick = (e) => {
-    if (isModifiedClick(e)) return;
-    e.preventDefault();
-    navigate(home);
-    if (isOpen) {
-      setIsOpen(false);
-    }
-  }
-
-  const handleEstimateClick = (event) => {
-    if (!isModifiedClick(event)) setIsOpen(false);
-  };
-
   return (
     <>
       {/* Detection bar — thin hairline, not a boxed HUD */}
@@ -210,7 +199,7 @@ const Header = ({ staticNavigation = false }) => {
           className="max-w-[1120px] mx-auto px-7 flex items-center gap-3 lg:gap-[22px]"
           style={{ height: 'calc(var(--site-header-height) - 1px)' }}
         >
-          <Link to={home} onClick={handleHomeClick} className="detection-utility flex items-center flex-shrink-0" aria-label={copy.homeLink}>
+          <Link to={home} replace={false} onClick={closeMenuOnNavigate} className="detection-utility flex items-center flex-shrink-0" aria-label={copy.homeLink}>
             <img src={logos.logo} srcSet={logos.logoSrcSet} alt="" width="30" height="30" className="w-[30px] h-[30px] object-contain" />
           </Link>
 
@@ -302,7 +291,7 @@ const Header = ({ staticNavigation = false }) => {
           className="fixed inset-0 bg-[#0C0D0D] z-50 md:hidden flex flex-col overflow-y-auto px-5 pb-7 overscroll-contain touch-pan-y"
         >
           <div className="h-[68px] flex items-center justify-between border-b border-[rgba(139,92,246,0.38)]">
-            <Link to={home} onClick={handleHomeClick} className="detection-utility flex items-center" aria-label={copy.homeLink}>
+            <Link to={home} replace={false} onClick={closeMenuOnNavigate} className="detection-utility flex items-center" aria-label={copy.homeLink}>
               <img src={logos.logo} srcSet={logos.logoSrcSet} alt="" width="30" height="30" className="w-[30px] h-[30px] object-contain" />
             </Link>
             <button
@@ -333,7 +322,7 @@ const Header = ({ staticNavigation = false }) => {
           {languageSwitch}
           <Link
             to={contact}
-            onClick={handleEstimateClick}
+            onClick={closeMenuOnNavigate}
             aria-label={copy.estimateLabel}
             className="detection-panel detection-action detection-action--labeled detection-action--primary detection-action--compact inline-flex w-full"
           >

@@ -76,6 +76,18 @@ describe('CookieConsentBanner', () => {
     expect(screen.getByLabelText(/analytics/i)).toBeTruthy();
   });
 
+  it.each([/save preferences/i, /^accept/i, /^reject$/i, /close cookie consent banner/i])('collapses settings after %s closes the banner', (name) => {
+    const { rerender } = render(<CookieConsentBanner onConsent={vi.fn()} show onHide={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /options/i }));
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    rerender(<CookieConsentBanner onConsent={vi.fn()} show={false} onHide={vi.fn()} />);
+    rerender(<CookieConsentBanner onConsent={vi.fn()} show onHide={vi.fn()} />);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /save preferences/i })).toBeNull();
+  });
+
   it('moves focus to the manager when opened explicitly', async () => {
     const trigger = document.createElement('button');
     trigger.textContent = 'Manage Consent';

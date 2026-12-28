@@ -175,7 +175,7 @@ Frontend:
 
 | Variable | Where | Notes |
 | --- | --- | --- |
-| `VITE_CONVEX_URL` | `.env.local`, Hostinger build env, GitHub repo vars | Required for production. Expected shape: `https://<deployment>.convex.cloud`, including regional Convex hosts. |
+| `VITE_CONVEX_URL` | `.env.local`, Hostinger build env, GitHub repo secret | Required for production. Expected shape: `https://<deployment>.convex.cloud`, including regional Convex hosts. |
 
 Convex dashboard:
 

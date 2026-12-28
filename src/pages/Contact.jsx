@@ -185,7 +185,6 @@ const Contact = () => {
     }
     setFieldErrors({});
 
-    if (submittingRef.current) return;
     const submittedFields = beginSubmission();
     if (!submittedFields) return;
     submittingRef.current = true;

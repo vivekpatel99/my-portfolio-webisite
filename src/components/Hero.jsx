@@ -253,7 +253,7 @@ const Hero = () => {
               width: box.w ? `${box.w}px` : undefined,
               height: box.h ? `${box.h}px` : undefined,
               transform: 'translate3d(var(--px, 0px), var(--py, 0px), 0)',
-              willChange: 'transform'
+              willChange: parallaxEnabled ? 'transform' : 'auto'
             }}
           >
             <div

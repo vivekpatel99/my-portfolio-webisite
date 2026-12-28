@@ -16,13 +16,8 @@ const toastStore = {
   
   getState: () => toastStore.state,
   
-  setState: (nextState) => {
-    if (typeof nextState === 'function') {
-      toastStore.state = nextState(toastStore.state)
-    } else {
-      toastStore.state = { ...toastStore.state, ...nextState }
-    }
-    
+  setState: (update) => {
+    toastStore.state = update(toastStore.state)
     toastStore.listeners.forEach(listener => listener(toastStore.state))
   },
   

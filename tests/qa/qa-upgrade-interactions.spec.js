@@ -19,10 +19,8 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem(
       'cookie_consent_preferences',
       JSON.stringify({
-        essential: true,
+        necessary: true,
         analytics: false,
-        sentry: false,
-        decidedAt: new Date().toISOString(),
       }),
     );
   });
@@ -211,7 +209,6 @@ test('Detection Bar keeps its purple border and configured logo', async ({ page 
   const header = page.locator('header');
   await expect(header).toBeVisible();
   
-  // Detection bar has purple border
   const headerStyles = await header.evaluate((el) => {
     const computed = window.getComputedStyle(el);
     return {
@@ -222,7 +219,6 @@ test('Detection Bar keeps its purple border and configured logo', async ({ page 
   expect(headerStyles.borderBottom).toMatch(/^rgba\(139, 92, 246, 0\.38\)$/);
   expect(headerStyles.backdropFilter).toContain('blur(14px)');
   
-  // The configured logo is exposed through the home link.
   const vpMark = page.locator('header').getByRole('link', { name: 'Vivek Patel home' }).first();
   await expect(vpMark).toBeVisible();
   await expect(vpMark.locator('img')).toHaveAttribute('src', '/assets/logos/mylogo-60-c6065baa4d50.webp');
@@ -246,15 +242,12 @@ test('Testimonials has a footer counter and diamond navigation dots', async ({ p
   
   await expect(testimonials.locator('footer .count')).toBeVisible();
   
-  // Quote area with large quotes
   await expect(testimonials.locator('.quote-area')).toBeVisible();
   await expect(testimonials.locator('blockquote')).toBeVisible();
   
-  // Diamond-shaped dots for carousel navigation
   const dots = testimonials.locator('.dots button');
   await expect(dots).not.toHaveCount(0);
   
-  // Verify meta information
   await expect(testimonials).toContainText('TESTIMONIAL ·');
   await expect(testimonials).toContainText('PROJECT ·');
 });
@@ -264,13 +257,11 @@ test('About keeps two information columns and the process grid', async ({ page }
   const about = page.locator('#about');
   await expect(about).toBeVisible();
   
-  // Dual field structure
   await expect(about.locator('.dual')).toBeVisible();
   await expect(about.locator('.field')).toHaveCount(2);
   
   await expect(about).toContainText('BIO · FIELD');
   
-  // Process grid exists
   await expect(about.locator('.quiet-grid')).toBeVisible();
 });
 
@@ -279,14 +270,12 @@ test('CTA shows its starting rate and estimate link', async ({ page }) => {
   const cta = page.locator('#cta');
   await expect(cta).toBeVisible();
   
-  // Rate display
   await expect(cta).toContainText(HOURLY_RATE_LABEL);
   await expect(cta).toContainText('RATE');
   
   await expect(cta.getByRole('heading', { name: /Ready to start your project/i })
     .getByText('Project inquiry', { exact: true })).toBeVisible();
   
-  // Action field button
   await expect(cta.getByRole('link', { name: /request a project estimate/i })
     .locator('.detection-label')).toHaveText('Inquiry');
   
@@ -305,7 +294,6 @@ test('Contact form labels the form and submit action', async ({ page }) => {
   await expect(panelLabel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(form.getByText('CONTACT · DETECTED', { exact: true })).toHaveCount(0);
   
-  // Proof strip with metrics
   const proof = page.locator('.proof');
   await expect(proof).toBeVisible();
   await expect(proof.getByText('100%', { exact: true })).toBeVisible();
@@ -319,16 +307,13 @@ test('craft signal surfaces: Case study cards have detection boxes', async ({ pa
   await page.goto('/#portfolio');
   await page.locator('#portfolio').scrollIntoViewIfNeeded();
   
-  // Cards exist
   const cards = page.locator('#portfolio article.card');
   await expect(cards.first()).toBeVisible();
   await expect(cards.first()).toHaveClass(/(?:^|\s)detection-panel(?:\s|$)/);
   await expect(cards.first().locator(':scope > .detection-label.cat')).toContainText('CASE STUDY');
 
-  // Media area structure
   await expect(cards.first().locator('.media')).toBeVisible();
   
-  // Footer with completion date
   await expect(cards.first().locator('time')).toBeVisible();
 });
 
@@ -356,17 +341,14 @@ test('e2e: Home portfolio card → Case study detail → Back', async ({ page })
   await page.goto('/#portfolio');
   await page.locator('#portfolio').scrollIntoViewIfNeeded();
   
-  // Click first featured card
   const [story] = featuredCaseStudies;
   const firstCard = page.locator('#portfolio').getByRole('link', { name: /Read case study:/i }).first();
   await firstCard.click();
 
-  // Should be on case study detail
   await expect(page).toHaveURL(new RegExp(`/project/${story.slug}/?$`));
   await expect(page.getByRole('heading', { level: 1, name: story.title, exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Page Not Found' })).toHaveCount(0);
   
-  // Navigate back using browser back
   await page.goBack();
   await expect(page).toHaveURL(/\/?$/);
   await expect(page.locator('#portfolio')).toBeVisible();
@@ -376,29 +358,23 @@ test('e2e: Mobile nav → Menu → Request Estimate → Contact', async ({ page 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   
-  // Verify the configured logo in the header.
   const vpMark = page.locator('header').getByRole('link', { name: 'Vivek Patel home' }).first();
   await expect(vpMark).toBeVisible();
   await expect(vpMark.locator('img')).toHaveAttribute('src', '/assets/logos/mylogo-60-c6065baa4d50.webp');
   
-  // Open mobile menu
   await page.getByRole('button', { name: 'Toggle navigation menu' }).click();
   const menu = page.getByRole('dialog', { name: 'Navigation menu' });
   await expect(menu).toBeVisible();
   
-  // Verify the configured logo in the open menu.
   const menuLogo = menu.getByRole('link', { name: 'Vivek Patel home' });
   await expect(menuLogo).toBeVisible();
   await expect(menuLogo.locator('img')).toHaveAttribute('src', '/assets/logos/mylogo-60-c6065baa4d50.webp');
   
-  // Click Request Estimate
   await menu.getByRole('link', { name: /Request a Project Estimate/i }).click();
   
-  // Should navigate to contact
   await expect(page).toHaveURL(/\/contact\/?$/);
   await expect(page.getByRole('heading', { name: /Request a Project Estimate/i })).toBeVisible();
   
-  // Verify the contact panel's attached decorative label after navigation.
   const panelLabel = page.locator('form > .detection-label');
   await expect(panelLabel).toHaveText('PROJECT · REQUEST');
   await expect(panelLabel).toHaveAttribute('aria-hidden', 'true');
@@ -411,21 +387,16 @@ test('e2e: Testimonials carousel advance and structure', async ({ page }) => {
   
   const testimonials = page.locator('#testimonials');
   
-  // Wait for carousel to be ready
   await expect(testimonials.locator('.quote-area')).toBeVisible();
   
-  // Get initial content
   const initialQuote = await testimonials.locator('blockquote').textContent();
   
-  // Click second dot
   const dots = testimonials.locator('.dots button');
   await expect(dots).not.toHaveCount(0);
   await dots.nth(1).click();
   
-  // Wait a bit for transition
   await page.waitForTimeout(300);
   
-  // Quote should change
   await expect(testimonials.locator('blockquote')).not.toHaveText(initialQuote ?? '');
   await expect(testimonials.locator('blockquote')).toBeVisible();
   

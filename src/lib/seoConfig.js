@@ -18,12 +18,8 @@ export const defaultSeo = {
   image: DEFAULT_OG_IMAGE_PATH,
 };
 
-export const normalizeSitePath = (pathOrUrl = '/') => {
-  if (/^https?:\/\//i.test(pathOrUrl)) {
-    return pathOrUrl;
-  }
-
-  const path = pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`;
+export const normalizeSitePath = (sitePath = '/') => {
+  const path = sitePath.startsWith('/') ? sitePath : `/${sitePath}`;
   if (path === '/') {
     return '/';
   }

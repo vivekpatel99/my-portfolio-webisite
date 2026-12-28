@@ -24,7 +24,7 @@ that must be copied into production belong in `public/`.
 Set the same production Convex URL in both places:
 
 - Hostinger Horizons build environment: `VITE_CONVEX_URL`
-- GitHub repository variable: `VITE_CONVEX_URL`
+- GitHub repository secret: `VITE_CONVEX_URL`
 
 The expected value shape is:
 

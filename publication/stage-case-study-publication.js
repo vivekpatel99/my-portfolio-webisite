@@ -115,10 +115,7 @@ const referencedAssetPaths = (records) => {
 };
 
 const pruneStagedAssets = (assets, records, baseline) => {
-  const effectiveRecords = baseline
-    ? mergeCaseStudyManifest(baseline, { records, claims: {}, assets }).records
-    : records;
-  const referenced = referencedAssetPaths(effectiveRecords);
+  const referenced = referencedAssetPaths(mergeCaseStudyManifest(baseline, { records, claims: {}, assets }).records);
   return Object.fromEntries(Object.entries(assets ?? {}).filter(([publicPath]) => referenced.has(publicPath)));
 };
 
@@ -229,11 +226,9 @@ export async function stageReviewedCaseStudyCandidate({ candidatePath, stagedPat
     if (slugOwner && slugOwner.id !== record.id) throw new Error(`Reviewed candidate ${record.id} uses a slug owned by ${slugOwner.id}`);
   }
   const serializableCandidateRecords = stagedRecords.map(({ claims: _claims, ...record }) => record);
-  const replaced = existing.records.map((record) => {
-    const next = serializableCandidateRecords.find((candidateRecord) => candidateRecord.id === record.id);
-    if (next && next.slug !== record.slug) throw new Error(`Reviewed candidate ${record.id} must preserve its staged slug ${record.slug}`);
-    return next ?? record;
-  });
+  const replaced = existing.records.map((record) => (
+    serializableCandidateRecords.find((candidateRecord) => candidateRecord.id === record.id) ?? record
+  ));
   const records = [...replaced, ...serializableCandidateRecords.filter((record) => !existingIds.has(record.id))];
   const claims = { ...existing.claims };
   for (const id of selectedIds) {

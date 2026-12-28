@@ -3,7 +3,6 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
-// Check for stale pending emails every 10 minutes
 crons.interval(
   "retry stale pending email notifications",
   { minutes: 10 },

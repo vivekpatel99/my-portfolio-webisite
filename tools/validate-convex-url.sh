@@ -11,7 +11,7 @@ if [[ -z "${VITE_CONVEX_URL:-}" ]]; then
     echo "::warning title=Missing Convex URL::Using the temporary PR fallback ${PR_FALLBACK_URL}"
     VITE_CONVEX_URL="${PR_FALLBACK_URL}"
   else
-    echo "::error title=Missing Convex URL::Set the VITE_CONVEX_URL repository variable (or secret) to the production Convex deployment URL."
+    echo "::error title=Missing Convex URL::Set the VITE_CONVEX_URL repository secret to the production Convex deployment URL."
     exit 1
   fi
 fi

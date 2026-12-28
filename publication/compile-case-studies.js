@@ -15,10 +15,8 @@ import {
   selectCoreCollectionCaseStudies,
   selectOngoingCaseStudies,
   selectOtherWorkCaseStudies,
-  sortCaseStudiesByCompletion,
 } from '../src/lib/caseStudyCollection.js';
 
-export { sortCaseStudiesByCompletion };
 export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const caseStudyAssetPrefix = '/assets/case-studies/';
 
@@ -72,11 +70,6 @@ const legacySections = (content) => [
 const compiledArticle = (manifest, record, root) => {
   const content = record.content;
   exactKeys(content, [...articleRecordFields], `published ${record.slug} article content`);
-  for (const field of ['title', 'summary']) assertString(content[field], `published ${record.slug} ${field}`);
-  if (content.projectStatus !== undefined) assertProjectStatus(content.projectStatus, `published ${record.slug} project status`);
-  if (content.completedAt !== undefined) assertCompletionMonth(content.completedAt, `published ${record.slug} completedAt`);
-  if (content.projectStatus === 'completed' && content.completedAt === undefined) fail(`published ${record.slug} completedAt is required when projectStatus is completed`);
-  if (content.category !== undefined) assertString(content.category, `published ${record.slug} category`);
   validatePreparedCaseStudies([{
     id: record.id,
     slug: record.slug,
@@ -183,14 +176,15 @@ export function compileCaseStudyPublication({ manifest = caseStudyPublicationMan
       assertApproval(claim.approval, claimHash(link.claimRef, claim), baselineApprovalHashes.claims[link.claimRef], `claim ${link.claimRef}`);
       assertSafeExternalUrl(claim.value, `claim ${link.claimRef}`);
     });
-    for (const assetUrl of caseStudyAssetUrls(record.content)) {
+    let coverDimensions;
+    for (const assetUrl of new Set(caseStudyAssetUrls(record.content))) {
       if (!/^\/assets\/case-studies\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(assetUrl)) fail(`published ${record.slug} has an unsafe case-study asset path`);
       const asset = manifest.assets?.[assetUrl];
       if (!asset || typeof asset.file !== 'string') fail(`published ${record.slug} references an unapproved asset: ${assetUrl}`);
-      assertAssetBinding({ root, publicPath: assetUrl, asset, media: undefined, label: `published ${record.slug} asset ${assetUrl}` });
+      const isCover = assetUrl === record.content.image.src;
+      const dimensions = assertAssetBinding({ root, publicPath: assetUrl, asset, deriveDimensions: isCover, label: `published ${record.slug} asset ${assetUrl}` });
+      if (isCover) coverDimensions = dimensions;
     }
-    const legacyImageAsset = manifest.assets?.[record.content.image.src];
-    const legacyImageDimensions = assertAssetBinding({ root, publicPath: record.content.image.src, asset: legacyImageAsset, deriveDimensions: true, label: `published ${record.slug} cover asset ${record.content.image.src}` });
     publicRecords.push({
       id: record.id, slug: record.slug, title: record.content.title,
       cardTitle: record.content.cardTitle,
@@ -199,7 +193,7 @@ export function compileCaseStudyPublication({ manifest = caseStudyPublicationMan
       ...(record.content.projectStatus === undefined ? {} : { projectStatus: record.content.projectStatus }),
       ...(record.content.completedAt === undefined ? {} : { completedAt: record.content.completedAt }),
       sections: legacySections(record.content),
-      image: { src: record.content.image.src, alt: record.content.image.alt, width: legacyImageDimensions.width, height: legacyImageDimensions.height },
+      image: { src: record.content.image.src, alt: record.content.image.alt, width: coverDimensions.width, height: coverDimensions.height },
       gallery: record.content.gallery.map((media) => ({ ...media })),
     });
   }

@@ -1,4 +1,5 @@
-import { caseStudyDisplaySrc, collectGalleryImages, galleryThumbnailSrc } from '../../src/components/CaseStudyGallery.js';
+import { collectGalleryImages } from '../../src/components/CaseStudyGallery.js';
+import { caseStudyDisplaySrc, galleryThumbnailSrc } from '../../src/lib/caseStudyThumbnails.js';
 import { expect, test } from './qa-test.js';
 import { caseStudies, featuredCaseStudies } from '../../src/data/caseStudies.js';
 import { containsCaseStudyCopyLeak } from '../case-study-copy.js';
