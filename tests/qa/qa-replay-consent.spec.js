@@ -275,16 +275,18 @@ for (const mode of ['session', 'buffer']) {
 }
 
 async function recordingListenerCount(page, pendingWork) {
-  return page.evaluate(async (work) => {
-    if (work === 'compression') {
-      // Sentry switches to the worker before it has acknowledged the buffered
-      // events. Each pending acknowledgement temporarily adds a message listener.
-      const buffer = window.qa.replay._replay.eventBuffer;
-      await buffer.ensureWorkerIsLoaded();
-      if (buffer.type !== 'worker') throw new Error('Replay compression worker did not start');
-    }
-    return window.qa.listenerCount();
-  }, pendingWork);
+  if (pendingWork !== 'compression') return page.evaluate(() => window.qa.listenerCount());
+
+  await page.evaluate(async () => {
+    const buffer = window.qa.replay._replay.eventBuffer;
+    await buffer.ensureWorkerIsLoaded();
+    if (buffer.type !== 'worker') throw new Error('Replay compression worker did not start');
+  });
+  // Worker readiness can precede buffered event acknowledgements. Capture the
+  // count in the same turn that observes their temporary listeners are gone.
+  const handle = await page.waitForFunction(() => window.qa.settledListenerCount(), null, { timeout: 5000 });
+  const { count } = await handle.jsonValue();
+  return count;
 }
 
 for (const mode of ['session', 'buffer']) {

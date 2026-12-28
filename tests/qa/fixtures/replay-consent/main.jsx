@@ -12,7 +12,8 @@ const remove = EventTarget.prototype.removeEventListener;
 EventTarget.prototype.addEventListener = function (type, listener, options) {
   const capture = typeof options === 'boolean' ? options : Boolean(options?.capture);
   if (!listeners.some((entry) => entry.target === this && entry.type === type && entry.listener === listener && entry.capture === capture)) {
-    listeners.push({ target: this, type, listener, capture });
+    const once = Boolean(typeof options === 'object' && options?.once);
+    listeners.push({ target: this, type, listener, capture, once });
   }
   return add.call(this, type, listener, options);
 };
@@ -23,6 +24,10 @@ EventTarget.prototype.removeEventListener = function (type, listener, options) {
   return remove.call(this, type, listener, options);
 };
 window.qa.listenerCount = () => listeners.length;
+window.qa.settledListenerCount = () =>
+  listeners.some(({ target, type, once }) => target instanceof Worker && type === 'message' && !once)
+    ? null
+    : { count: listeners.length };
 const terminate = Worker.prototype.terminate;
 Worker.prototype.terminate = function () {
   for (let index = listeners.length - 1; index >= 0; index -= 1) {
