@@ -132,8 +132,8 @@ export const generateCaseStudyDisplayImages = async ({
   const temporaryDirectory = mkdtempSync(path.join(tempParent, 'case-study-display-'));
 
   try {
-    const derivatives = new Map();
-    const bindings = [];
+    const entries = [];
+    const uniqueInputs = new Map();
     for (const sourcePath of caseStudyImageSources(publication)) {
       const sourceFile = path.resolve(publicDirectory, `.${sourcePath}`);
       if (!sourceFile.startsWith(`${publicDirectory}${path.sep}`)) throw new Error(`Invalid case-study source path: ${sourcePath}`);
@@ -141,15 +141,24 @@ export const generateCaseStudyDisplayImages = async ({
       const sourceBytes = readFileSync(sourceFile);
       const sourceSha256 = sha256(sourceBytes);
       if (mode === 'check') assertRegisteredSource(registry, sourcePath, sourceSha256);
-      let derivative = derivatives.get(sourceSha256);
+      entries.push({ sourcePath, sourceSha256 });
+      if (!uniqueInputs.has(sourceSha256)) uniqueInputs.set(sourceSha256, sourceBytes);
+    }
 
-      if (!derivative) {
+    const derivatives = new Map();
+    const queue = [...uniqueInputs.entries()];
+    const workerCount = Math.min(queue.length, Math.max(1, Math.min(os.availableParallelism(), 4)));
+    let nextIndex = 0;
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+      while (nextIndex < queue.length) {
+        const [sourceSha256, sourceBytes] = queue[nextIndex++];
         const encoded = await encodeCaseStudyDisplay(sourceBytes);
         const displaySha256 = sha256(encoded.data);
         const filename = `case-study-display-${sourceSha256.slice(0, 12)}-${displaySha256.slice(0, 12)}.webp`;
         const temporaryFile = path.join(temporaryDirectory, filename);
         writeFileSync(temporaryFile, encoded.data);
-        derivative = {
+        if (mode === 'write') copyFileSync(temporaryFile, path.join(assetDirectory, filename));
+        derivatives.set(sourceSha256, {
           data: encoded.data,
           temporaryFile,
           displayPath: `/assets/case-studies/${filename}`,
@@ -158,11 +167,13 @@ export const generateCaseStudyDisplayImages = async ({
           displayHeight: encoded.height,
           displayBytes: encoded.data.byteLength,
           quality: encoded.quality,
-        };
-        derivatives.set(sourceSha256, derivative);
-        if (mode === 'write') copyFileSync(temporaryFile, path.join(assetDirectory, filename));
+        });
       }
+    }));
 
+    const bindings = [];
+    for (const { sourcePath, sourceSha256 } of entries) {
+      const derivative = derivatives.get(sourceSha256);
       if (mode === 'check') {
         assertGeneratedBinding({ publicDirectory, sourcePath, sourceSha256, derivative, registry });
       }
