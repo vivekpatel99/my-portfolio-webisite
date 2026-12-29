@@ -2,13 +2,6 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Important Constraints
-
-**DO NOT modify or break Horizons-related code.** This project is synced with Hostinger Horizons platform. The following must remain unchanged:
-- `plugins/` directory (visual-editor, selection-mode, iframe-route-restoration)
-- Error handlers in `vite.config.js` (horizons-vite-error, horizons-runtime-error, etc.)
-- `window.parent.postMessage()` patterns for Horizons communication
-
 ## Commands
 
 ```bash
