@@ -63,6 +63,15 @@ const outputDirectories = [];
 afterEach(() => outputDirectories.splice(0).forEach((directory) => rmSync(directory, { recursive: true, force: true })));
 
 const explicitApproval = (sha256) => ({ kind: 'explicit', sha256, approvedBy: 'Viv', approvedAt: '2026-09-08T00:00:00Z', evidence: 'https://example.invalid/approval/43' });
+// Approval digests hash JSON.stringify output, so these helpers keep the evidence key order.
+const approveRecord = (record) => {
+  record.approval = explicitApproval(digest({ id: record.id, slug: record.slug, content: record.content }));
+  return record;
+};
+const approveClaim = (id, claim) => {
+  claim.approval = explicitApproval(digest({ id, type: claim.type, recordId: claim.recordId, placement: claim.placement, value: claim.value }));
+  return claim;
+};
 const unitAssetPath = '/assets/case-studies/fixture-unit.webp';
 const unitAssetBytes = Buffer.from('UklGRiYAAABXRUJQVlA4IBoAAAAwAQCdASoBAAEAAQAaJaQAA3AA/v5HgAAAAA==', 'base64');
 const fixtureContent = (id) => ({
@@ -76,9 +85,7 @@ const fixtureContent = (id) => ({
 });
 const fixtureRecord = (id) => {
   const content = fixtureContent(id);
-  const record = { id, slug: id, status: 'published', content, claimRefs: { summary: `${id}.summary`, outcome: `${id}.outcome`, stats: [`${id}.stats.0`] } };
-  record.approval = explicitApproval(digest({ id: record.id, slug: record.slug, content: record.content }));
-  return record;
+  return approveRecord({ id, slug: id, status: 'published', content, claimRefs: { summary: `${id}.summary`, outcome: `${id}.outcome`, stats: [`${id}.stats.0`] } });
 };
 const unitRoots = new WeakMap();
 const manifestCopy = () => {
@@ -98,9 +105,7 @@ const manifestCopy = () => {
   manifest.records = records;
   for (const record of records) {
     const claim = (id, placement, value, type = 'content') => {
-      const entry = { type, recordId: record.id, placement, value };
-      entry.approval = explicitApproval(digest({ id, type: entry.type, recordId: entry.recordId, placement: entry.placement, value: entry.value }));
-      manifest.claims[id] = entry;
+      manifest.claims[id] = approveClaim(id, { type, recordId: record.id, placement, value });
     };
     claim(`${record.id}.summary`, 'summary', record.content.summary);
     claim(`${record.id}.outcome`, 'outcome', record.content.outcome);
@@ -108,6 +113,12 @@ const manifestCopy = () => {
     claim(`${record.id}.external`, 'externalLinks.0', 'https://example.invalid/service', 'external-link');
   }
   unitRoots.set(manifest, root);
+  return manifest;
+};
+const reapprovedManifest = (mutate, index = 0) => {
+  const manifest = manifestCopy();
+  mutate(manifest.records[index]);
+  approveRecord(manifest.records[index]);
   return manifest;
 };
 const compileFixture = (manifest) => compileCaseStudyPublication({ manifest, root: unitRoots.get(manifest) });
@@ -421,13 +432,13 @@ describe('case-study publication boundary', () => {
     const manifest = manifestCopy();
     const record = manifest.records[0];
     delete record.content.completedAt;
-    record.approval = explicitApproval(digest({ id: record.id, slug: record.slug, content: record.content }));
+    approveRecord(record);
     expect(compileFixture(manifest)[0]).not.toHaveProperty('completedAt');
 
-    const ongoing = manifestCopy();
-    delete ongoing.records[0].content.completedAt;
-    ongoing.records[0].content.projectStatus = 'ongoing';
-    ongoing.records[0].approval = explicitApproval(digest({ id: ongoing.records[0].id, slug: ongoing.records[0].slug, content: ongoing.records[0].content }));
+    const ongoing = reapprovedManifest(({ content }) => {
+      delete content.completedAt;
+      content.projectStatus = 'ongoing';
+    });
     expect(compileFixture(ongoing)[0]).not.toHaveProperty('completedAt');
   });
 
@@ -449,48 +460,40 @@ describe('case-study publication boundary', () => {
     record.content = content;
     record.claimRefs = { summary: 'fixture-one.summary', outcome: 'fixture-one.outcome' };
     manifest.claims['fixture-one.summary'].value = content.summary;
-    manifest.claims['fixture-one.summary'].approval = explicitApproval(digest({ id: 'fixture-one.summary', type: 'content', recordId: 'fixture-one', placement: 'summary', value: content.summary }));
+    approveClaim('fixture-one.summary', manifest.claims['fixture-one.summary']);
     manifest.claims['fixture-one.outcome'].value = content.sections[2];
-    manifest.claims['fixture-one.outcome'].approval = explicitApproval(digest({ id: 'fixture-one.outcome', type: 'content', recordId: 'fixture-one', placement: 'outcome', value: content.sections[2] }));
-    record.approval = explicitApproval(digest({ id: record.id, slug: record.slug, content }));
+    approveClaim('fixture-one.outcome', manifest.claims['fixture-one.outcome']);
+    approveRecord(record);
     expect(compileFixture(manifest)[0]).toMatchObject({ projectStatus: 'completed', completedAt: '2026-08' });
   });
 
   it('keeps published articles available while eligible collection data requires completed status', () => {
     expect(compileFixture(manifestCopy())).toHaveLength(2);
 
-    const ongoing = manifestCopy();
-    ongoing.records[0].content.projectStatus = 'ongoing';
-    delete ongoing.records[0].content.completedAt;
-    ongoing.records[0].approval = explicitApproval(digest({ id: ongoing.records[0].id, slug: ongoing.records[0].slug, content: ongoing.records[0].content }));
+    const ongoing = reapprovedManifest(({ content }) => {
+      content.projectStatus = 'ongoing';
+      delete content.completedAt;
+    });
     const compiledOngoing = compileFixture(ongoing);
     expect(compiledOngoing).toHaveLength(2);
     expect(compiledOngoing[0].projectStatus).toBe('ongoing');
 
-    const dateWithoutStatus = manifestCopy();
-    delete dateWithoutStatus.records[0].content.projectStatus;
-    dateWithoutStatus.records[0].approval = explicitApproval(digest({ id: dateWithoutStatus.records[0].id, slug: dateWithoutStatus.records[0].slug, content: dateWithoutStatus.records[0].content }));
+    const dateWithoutStatus = reapprovedManifest(({ content }) => { delete content.projectStatus; });
     expect(() => compileFixture(dateWithoutStatus)).toThrow(/completedAt.*requires.*project status.*completed/i);
 
-    const ongoingWithDate = manifestCopy();
-    ongoingWithDate.records[0].content.projectStatus = 'ongoing';
-    ongoingWithDate.records[0].approval = explicitApproval(digest({ id: ongoingWithDate.records[0].id, slug: ongoingWithDate.records[0].slug, content: ongoingWithDate.records[0].content }));
+    const ongoingWithDate = reapprovedManifest(({ content }) => { content.projectStatus = 'ongoing'; });
     expect(() => compileFixture(ongoingWithDate)).toThrow(/completedAt.*requires.*project status.*completed/i);
 
-    const missingPair = manifestCopy();
-    delete missingPair.records[0].content.projectStatus;
-    delete missingPair.records[0].content.completedAt;
-    missingPair.records[0].approval = explicitApproval(digest({ id: missingPair.records[0].id, slug: missingPair.records[0].slug, content: missingPair.records[0].content }));
+    const missingPair = reapprovedManifest(({ content }) => {
+      delete content.projectStatus;
+      delete content.completedAt;
+    });
     expect(compileFixture(missingPair)[0]).not.toHaveProperty('completedAt');
 
-    const missingCompletedAt = manifestCopy();
-    delete missingCompletedAt.records[0].content.completedAt;
-    missingCompletedAt.records[0].approval = explicitApproval(digest({ id: missingCompletedAt.records[0].id, slug: missingCompletedAt.records[0].slug, content: missingCompletedAt.records[0].content }));
+    const missingCompletedAt = reapprovedManifest(({ content }) => { delete content.completedAt; });
     expect(compileFixture(missingCompletedAt)[0]).not.toHaveProperty('completedAt');
 
-    const invalid = manifestCopy();
-    invalid.records[0].content.projectStatus = 'unknown';
-    invalid.records[0].approval = explicitApproval(digest({ id: invalid.records[0].id, slug: invalid.records[0].slug, content: invalid.records[0].content }));
+    const invalid = reapprovedManifest(({ content }) => { content.projectStatus = 'unknown'; });
     expect(() => compileFixture(invalid)).toThrow(/project status.*completed.*ongoing/i);
 
     const invalidMonth = manifestCopy();
@@ -503,13 +506,7 @@ describe('case-study publication boundary', () => {
   });
 
   it('keeps the completion month absent for approved legacy content', () => {
-    const missing = manifestCopy();
-    delete missing.records[0].content.completedAt;
-    missing.records[0].approval = explicitApproval(digest({
-      id: missing.records[0].id,
-      slug: missing.records[0].slug,
-      content: missing.records[0].content,
-    }));
+    const missing = reapprovedManifest(({ content }) => { delete content.completedAt; });
     expect(compileFixture(missing)[0]).not.toHaveProperty('completedAt');
   });
 
@@ -518,38 +515,22 @@ describe('case-study publication boundary', () => {
   });
 
   it('still compiles when both projectStatus and completedAt are omitted', () => {
-    const omitted = manifestCopy();
-    delete omitted.records[0].content.projectStatus;
-    delete omitted.records[0].content.completedAt;
-    omitted.records[0].approval = explicitApproval(digest({
-      id: omitted.records[0].id,
-      slug: omitted.records[0].slug,
-      content: omitted.records[0].content,
-    }));
+    const omitted = reapprovedManifest(({ content }) => {
+      delete content.projectStatus;
+      delete content.completedAt;
+    });
     const compiled = compileFixture(omitted)[0];
     expect(compiled).not.toHaveProperty('projectStatus');
     expect(compiled).not.toHaveProperty('completedAt');
   });
 
   it('rejects ongoing status with a valid completion month', () => {
-    const ongoing = manifestCopy();
-    ongoing.records[0].content.projectStatus = 'ongoing';
-    ongoing.records[0].approval = explicitApproval(digest({
-      id: ongoing.records[0].id,
-      slug: ongoing.records[0].slug,
-      content: ongoing.records[0].content,
-    }));
+    const ongoing = reapprovedManifest(({ content }) => { content.projectStatus = 'ongoing'; });
     expect(() => compileFixture(ongoing)).toThrow(/completedAt.*requires.*project status.*completed/i);
   });
 
   it('retains dated and undated completed legacy records together', () => {
-    const mixed = manifestCopy();
-    delete mixed.records[1].content.completedAt;
-    mixed.records[1].approval = explicitApproval(digest({
-      id: mixed.records[1].id,
-      slug: mixed.records[1].slug,
-      content: mixed.records[1].content,
-    }));
+    const mixed = reapprovedManifest(({ content }) => { delete content.completedAt; }, 1);
     expect(compileFixture(mixed)[1]).not.toHaveProperty('completedAt');
   });
 
@@ -586,25 +567,21 @@ describe('case-study publication boundary', () => {
 
     const unsafeLink = manifestCopy();
     unsafeLink.claims['fixture-one.external'].value = 'https://user@example.invalid/\\path';
-    unsafeLink.claims['fixture-one.external'].approval = explicitApproval(digest({ id: 'fixture-one.external', type: 'external-link', recordId: 'fixture-one', placement: 'externalLinks.0', value: unsafeLink.claims['fixture-one.external'].value }));
+    approveClaim('fixture-one.external', unsafeLink.claims['fixture-one.external']);
     expect(() => compileFixture(unsafeLink)).toThrow(/unsafe URL/i);
 
     const missingClaimApproval = manifestCopy();
     delete missingClaimApproval.claims['fixture-one.external'].approval;
     expect(() => compileFixture(missingClaimApproval)).toThrow(/claim .* requires an approval/i);
 
-    const unsafeAssetPath = manifestCopy();
-    unsafeAssetPath.records[0].content.image.src = '/assets/case-studies/../escape.webp';
-    unsafeAssetPath.records[0].approval = explicitApproval(digest({ id: unsafeAssetPath.records[0].id, slug: unsafeAssetPath.records[0].slug, content: unsafeAssetPath.records[0].content }));
+    const unsafeAssetPath = reapprovedManifest(({ content }) => { content.image.src = '/assets/case-studies/../escape.webp'; });
     expect(() => compileFixture(unsafeAssetPath)).toThrow(/unsafe case-study asset path/i);
 
     const invalidIdentity = manifestCopy();
     invalidIdentity.records[0].id = '';
     expect(() => compileFixture(invalidIdentity)).toThrow(/safe id and slug/i);
 
-    const invalidLabel = manifestCopy();
-    invalidLabel.records[0].content.externalLinks[0].label = { unsupported: true };
-    invalidLabel.records[0].approval = explicitApproval(digest({ id: invalidLabel.records[0].id, slug: invalidLabel.records[0].slug, content: invalidLabel.records[0].content }));
+    const invalidLabel = reapprovedManifest(({ content }) => { content.externalLinks[0].label = { unsupported: true }; });
     expect(() => compileFixture(invalidLabel)).toThrow(/label must be a non-empty string/i);
   });
 
@@ -624,10 +601,7 @@ describe('case-study publication boundary', () => {
       };
       const summaryRef = `${id}.summary`;
       const outcomeRef = `${id}.outcome`;
-      const claimApproval = (claimId, placement, value) => ({
-        type: 'content', recordId: id, placement, value,
-        approval: explicitApproval(digest({ id: claimId, type: 'content', recordId: id, placement, value })),
-      });
+      const claimApproval = (claimId, placement, value) => approveClaim(claimId, { type: 'content', recordId: id, placement, value });
       manifest.claims[summaryRef] = claimApproval(summaryRef, 'summary', content.summary);
       manifest.claims[outcomeRef] = claimApproval(outcomeRef, 'outcome', content.sections[2]);
       manifest.records.push({
@@ -803,14 +777,10 @@ describe('case-study publication boundary', () => {
       },
       claimRefs: { summary: `${id}.summary`, outcome: `${id}.outcome` },
     });
-    const sharedRecords = ['text-story-one', 'text-story-two'].map((id) => {
-      const record = sharedStory(id);
-      record.approval = explicitApproval(digest({ id, slug: id, content: record.content }));
-      return record;
-    });
+    const sharedRecords = ['text-story-one', 'text-story-two'].map((id) => approveRecord(sharedStory(id)));
     const sharedClaims = Object.fromEntries(sharedRecords.flatMap((record) => [
-      [record.claimRefs.summary, { type: 'content', recordId: record.id, placement: 'summary', value: record.content.summary, approval: explicitApproval(digest({ id: record.claimRefs.summary, type: 'content', recordId: record.id, placement: 'summary', value: record.content.summary })) }],
-      [record.claimRefs.outcome, { type: 'content', recordId: record.id, placement: 'outcome', value: record.content.sections[2], approval: explicitApproval(digest({ id: record.claimRefs.outcome, type: 'content', recordId: record.id, placement: 'outcome', value: record.content.sections[2] })) }],
+      [record.claimRefs.summary, approveClaim(record.claimRefs.summary, { type: 'content', recordId: record.id, placement: 'summary', value: record.content.summary })],
+      [record.claimRefs.outcome, approveClaim(record.claimRefs.outcome, { type: 'content', recordId: record.id, placement: 'outcome', value: record.content.sections[2] })],
     ]));
     const sharedBaseline = {
       schemaVersion: 1, claims: sharedClaims,

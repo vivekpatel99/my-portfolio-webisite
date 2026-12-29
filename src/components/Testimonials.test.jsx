@@ -38,6 +38,11 @@ function installMotionPreference(initiallyReduced) {
   };
 }
 
+function renderTestimonials({ reducedMotion = false } = {}) {
+  const preference = installMotionPreference(reducedMotion);
+  return { ...render(<Testimonials />), preference };
+}
+
 const INTERVAL_MS = 6000;
 const quoteText = () => document.querySelector('#testimonials blockquote').textContent;
 const expectShowing = (index) => expect(quoteText()).toContain(testimonials[index].content);
@@ -60,10 +65,6 @@ const tapWithTouch = (boundary, target, { emitCompatMouseEnter }) => {
 };
 
 describe('Testimonials Carousel', () => {
-  beforeEach(() => {
-    installMotionPreference(false);
-  });
-
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
@@ -71,7 +72,7 @@ describe('Testimonials Carousel', () => {
   });
 
   it('renders first quote visible by default', () => {
-    const { container } = render(<Testimonials />);
+    const { container } = renderTestimonials();
     
     const quoteArea = container.querySelector('.quote-area');
     expect(quoteArea).toBeTruthy();
@@ -79,7 +80,7 @@ describe('Testimonials Carousel', () => {
   });
 
   it('keeps the slide counter in the footer after the quote without a decorative rail', () => {
-    const { container } = render(<Testimonials />);
+    const { container } = renderTestimonials();
     const quote = container.querySelector('blockquote');
     const footer = container.querySelector('footer');
     const counter = footer.querySelector('.count b');
@@ -96,14 +97,14 @@ describe('Testimonials Carousel', () => {
   });
 
   it('renders correct number of testimonial dots', () => {
-    render(<Testimonials />);
+    renderTestimonials();
     
     const dots = screen.getAllByRole('button', { name: /Slide \d+/ });
     expect(dots.length).toBe(testimonials.length);
   });
 
   it('advances to next quote on dot click', () => {
-    const { container } = render(<Testimonials />);
+    const { container } = renderTestimonials();
     
     const dots = screen.getAllByRole('button', { name: /Slide \d+/ });
     const quoteArea = container.querySelector('.quote-area');
@@ -115,22 +116,7 @@ describe('Testimonials Carousel', () => {
 
   it('respects prefers-reduced-motion and does not auto-advance', () => {
     vi.useFakeTimers();
-    
-    Object.defineProperty(window, 'matchMedia', {
-      writable: true,
-      value: vi.fn().mockImplementation(query => ({
-        matches: query === '(prefers-reduced-motion: reduce)',
-        media: query,
-        onchange: null,
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      })),
-    });
-    
-    const { container } = render(<Testimonials />);
+    const { container } = renderTestimonials({ reducedMotion: true });
     
     const quoteArea = container.querySelector('.quote-area');
     const firstContent = testimonials[0].content;
@@ -140,12 +126,10 @@ describe('Testimonials Carousel', () => {
     vi.advanceTimersByTime(10000);
     
     expect(quoteArea.textContent).toContain(firstContent);
-    
-    vi.useRealTimers();
   });
 
   it('changes displayed testimonial when different dot is clicked', () => {
-    const { container } = render(<Testimonials />);
+    const { container } = renderTestimonials();
     
     const dots = screen.getAllByRole('button', { name: /Slide \d+/ });
     const quoteArea = container.querySelector('.quote-area');
@@ -159,7 +143,7 @@ describe('Testimonials Carousel', () => {
   });
 
   it('shows the profile source and recorded month/year for each Upwork quote', () => {
-    render(<Testimonials />);
+    renderTestimonials();
     const dates = ['September 2026', 'June 2026', 'May 2026', 'April 2026', 'March 2026', 'January 2026', 'January 2026'];
     dates.forEach((date, index) => {
       fireEvent.click(slideButtons()[index]);
@@ -177,7 +161,7 @@ describe('Testimonials Carousel', () => {
   });
 
   it('gives every slide one short native footer link with independently readable quote and metadata', () => {
-    render(<Testimonials />);
+    renderTestimonials();
     testimonials.forEach((review, index) => {
       fireEvent.click(slideButtons()[index]);
       const links = screen.getAllByRole('link');
@@ -201,7 +185,7 @@ describe('Testimonials Carousel', () => {
   });
 
   it('cancels selected, moved and cancelled pointer clicks anywhere in the card, then consumes the gesture state', () => {
-    render(<Testimonials />);
+    renderTestimonials();
     const link = screen.getByRole('link');
     const quote = slideRegion().querySelector('blockquote');
     const cue = link;
@@ -253,7 +237,7 @@ describe('Testimonials Carousel', () => {
   });
 
   it('forwards ordinary card clicks once, while footer activation stays native', () => {
-    render(<Testimonials />);
+    renderTestimonials();
     const link = screen.getByRole('link');
     const nativeClick = vi.spyOn(link, 'click');
     const activations = vi.fn();
@@ -274,7 +258,7 @@ describe('Testimonials Carousel', () => {
   });
 
   it('does not forward default-prevented, modified, middle or keyboard clicks on the group', () => {
-    render(<Testimonials />);
+    renderTestimonials();
     const link = screen.getByRole('link');
     const forward = vi.spyOn(link, 'click').mockImplementation(() => {});
     const quote = slideRegion().querySelector('blockquote');
@@ -290,7 +274,7 @@ describe('Testimonials Carousel', () => {
   });
 
   it('exposes only the named native profile link as the card action, keeping the slide readable', () => {
-    render(<Testimonials />);
+    renderTestimonials();
     const card = slideRegion();
     const link = screen.getByRole('link', { name: 'View my Upwork profile (opens in a new tab)' });
     expect(card.tabIndex).toBe(-1);
@@ -301,7 +285,7 @@ describe('Testimonials Carousel', () => {
   });
 
   it('keeps Direct sources separate and omits missing dates', () => {
-    render(<Testimonials />);
+    renderTestimonials();
     fireEvent.click(slideButtons()[7]);
     expect(screen.getByRole('link').getAttribute('href')).toBe(socialLinks.upwork);
     expect(screen.getByText('Direct')).toBeTruthy();
@@ -327,23 +311,20 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('auto-advances with normal motion when nothing stops it', () => {
-    installMotionPreference(false);
-    render(<Testimonials />);
+    renderTestimonials();
     expectShowing(0);
     advance(INTERVAL_MS);
     expectShowing(1);
   });
 
   it('offers slide selection without a playback button', () => {
-    installMotionPreference(false);
-    render(<Testimonials />);
+    renderTestimonials();
     expect(queryPauseToggle()).toBeNull();
     expect(slideButtons()).toHaveLength(testimonials.length);
   });
 
   it('keeps a chosen slide for 20s after focus and hover leave the controls', () => {
-    installMotionPreference(false);
-    render(<Testimonials />);
+    renderTestimonials();
     const boundary = interactionBoundary();
     const target = slideButtons()[1];
 
@@ -359,8 +340,7 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('focusing the profile link stops rotation and leaving it resumes', () => {
-    installMotionPreference(false);
-    render(<Testimonials />);
+    renderTestimonials();
     const quote = slideRegion();
     expect(quote.tabIndex).toBe(-1);
 
@@ -374,8 +354,7 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('focusing a slide control stops rotation because controls share the boundary', () => {
-    installMotionPreference(false);
-    render(<Testimonials />);
+    renderTestimonials();
     const boundary = interactionBoundary();
     for (const control of slideButtons()) {
       expect(boundary.contains(control)).toBe(true);
@@ -388,8 +367,7 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('holds rotation and enables polite announcements while the source link has focus', () => {
-    installMotionPreference(false);
-    render(<Testimonials />);
+    renderTestimonials();
     const link = screen.getByRole('link', { name: 'View my Upwork profile (opens in a new tab)' });
     fireEvent.focus(link);
     expect(slideRegion().getAttribute('aria-live')).toBe('polite');
@@ -402,8 +380,7 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('moving focus between profile link and controls does not resume rotation', () => {
-    installMotionPreference(false);
-    render(<Testimonials />);
+    renderTestimonials();
     const quote = slideRegion();
     const control = slideButtons()[0];
 
@@ -415,8 +392,7 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('hover leaving while focus remains inside keeps rotation stopped', () => {
-    installMotionPreference(false);
-    render(<Testimonials />);
+    renderTestimonials();
     const boundary = interactionBoundary();
     const quote = slideRegion();
 
@@ -432,8 +408,7 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('focus leaving while hover remains keeps rotation stopped', () => {
-    installMotionPreference(false);
-    render(<Testimonials />);
+    renderTestimonials();
     const boundary = interactionBoundary();
     const quote = slideRegion();
 
@@ -449,8 +424,7 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('keeps touch-selected slides readable and allows another selection', () => {
-    installMotionPreference(false);
-    render(<Testimonials />);
+    renderTestimonials();
     const boundary = interactionBoundary();
     const target = slideButtons()[1];
 
@@ -464,8 +438,7 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('touch contact with a compatibility mouseenter does not stop rotation', () => {
-    installMotionPreference(false);
-    render(<Testimonials />);
+    renderTestimonials();
     const boundary = interactionBoundary();
 
     fireEvent.pointerEnter(boundary, { pointerType: 'touch' });
@@ -477,8 +450,7 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('real mouse hover alone stops rotation and mouse leave resumes it', () => {
-    installMotionPreference(false);
-    render(<Testimonials />);
+    renderTestimonials();
     const boundary = interactionBoundary();
 
     hoverWithMouse(boundary);
@@ -491,8 +463,7 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('shows an autoplay-off status instead of a playback control with reduced motion', () => {
-    installMotionPreference(true);
-    render(<Testimonials />);
+    renderTestimonials({ reducedMotion: true });
     expect(screen.getByText('Autoplay off · Reduced motion')).toBeTruthy();
     expect(queryPauseToggle()).toBeNull();
 
@@ -508,8 +479,7 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('stops rotating when reduced motion turns on and resumes when it turns off', () => {
-    const preference = installMotionPreference(false);
-    render(<Testimonials />);
+    const { preference } = renderTestimonials();
     act(() => preference.setReduced(true));
     expect(screen.getByText('Autoplay off · Reduced motion')).toBeTruthy();
     expect(queryPauseToggle()).toBeNull();
@@ -524,8 +494,7 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('keeps a manually selected slide across a reduced-motion round trip', () => {
-    const preference = installMotionPreference(false);
-    render(<Testimonials />);
+    const { preference } = renderTestimonials();
     fireEvent.click(slideButtons()[2]);
     fireEvent.blur(slideButtons()[2], { relatedTarget: null });
 
@@ -536,8 +505,7 @@ describe('Testimonials carousel controls (#225)', () => {
   });
 
   it('keeps genuine profile-link focus holding rotation across a preference round trip', () => {
-    const preference = installMotionPreference(false);
-    render(<Testimonials />);
+    const { preference } = renderTestimonials();
     act(() => slideRegion().querySelector('a').focus());
 
     act(() => preference.setReduced(true));

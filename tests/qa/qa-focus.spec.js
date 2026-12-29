@@ -31,6 +31,30 @@ const backgroundLandmarks = (page) => [
   page.locator('a[href="#main-content"]'),
 ];
 
+const expectLandmarksReleased = async (page) => {
+  for (const landmark of backgroundLandmarks(page)) {
+    await expect(landmark).not.toHaveAttribute('inert', '');
+    await expect(landmark).not.toHaveAttribute('aria-hidden', 'true');
+  }
+};
+
+const menuToggle = (page) => page.getByRole('button', { name: 'Toggle navigation menu' });
+const navigationMenu = (page) => page.getByRole('dialog', { name: 'Navigation menu' });
+const menuActionNames = (actions) => actions.evaluateAll((elements) => elements.map((element) => (
+  element.getAttribute('aria-label') || element.querySelector('img')?.alt || element.textContent.trim()
+)));
+
+const openInvoiceGallery = async (page) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/project/invoice-ocr-extraction/');
+  const gallery = page.getByRole('region', { name: 'Case study images' });
+  return {
+    gallery,
+    opener: gallery.locator('.case-gallery-open'),
+    dialog: page.getByRole('dialog', { name: 'Enlarged case study images' }),
+  };
+};
+
 // Measures what a user can actually see and hit: the element box must sit
 // inside the viewport and every clipping ancestor, and hit tests along its
 // vertical centre line must land on the element itself (not on the drawer
@@ -106,8 +130,8 @@ const openDrawer = async (page, { route, viewport, motion }) => {
   await page.goto(route);
   await page.waitForLoadState('domcontentloaded');
 
-  const toggle = page.getByRole('button', { name: 'Toggle navigation menu' });
-  const menu = page.getByRole('dialog', { name: 'Navigation menu' });
+  const toggle = menuToggle(page);
+  const menu = navigationMenu(page);
   await expect(toggle).toBeVisible();
   const previousScrollY = await page.evaluate(() => window.scrollY);
   await toggle.click();
@@ -118,9 +142,7 @@ const openDrawer = async (page, { route, viewport, motion }) => {
   }
 
   const actions = menu.locator('a[href], button');
-  await expect.poll(() => actions.evaluateAll((elements) => elements.map((element) => (
-    element.getAttribute('aria-label') || element.querySelector('img')?.alt || element.textContent.trim()
-  )))).toEqual(MENU_ACTIONS);
+  await expect.poll(() => menuActionNames(actions)).toEqual(MENU_ACTIONS);
   return { toggle, menu, actions, previousScrollY };
 };
 
@@ -134,31 +156,26 @@ test.describe('keyboard focus regressions', () => {
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
       return Math.min(300, Math.max(150, Math.floor(maxScroll * 0.5)));
     });
-    
+
     await page.evaluate((target) => window.scrollTo({ top: target, behavior: 'instant' }), scrollTarget);
-    await expect.poll(() => page.evaluate(() => window.scrollY), { 
+    await expect.poll(() => page.evaluate(() => window.scrollY), {
       intervals: [50, 100, 100, 100, 200],
-      timeout: 3000 
+      timeout: 3000,
     }).toBeGreaterThan(0);
     const previousScrollY = await page.evaluate(() => window.scrollY);
 
-    const toggle = page.getByRole('button', { name: 'Toggle navigation menu' });
+    const toggle = menuToggle(page);
     await page.evaluate(() => {
       document.querySelector('[aria-label="Toggle navigation menu"]').click();
     });
-    const menu = page.getByRole('dialog', { name: 'Navigation menu' });
+    const menu = navigationMenu(page);
     await expect(menu).toBeVisible();
     await expect(page.getByRole('button', { name: 'Close navigation menu' })).toBeFocused();
     await expect(page.locator('#main-content')).toHaveAttribute('inert', '');
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(previousScrollY);
 
     const focusables = menu.locator('a[href], button');
-    await expect.poll(() => focusables.evaluateAll((elements) => elements.map((element) => (
-      element.getAttribute('aria-label') || element.querySelector('img')?.alt || element.textContent.trim()
-    )))).toEqual([
-      'Vivek Patel home', 'Close navigation menu', 'Services', 'About', 'Case Studies',
-      'Testimonials', 'Deutsch', 'Request a Project Estimate',
-    ]);
+    await expect.poll(() => menuActionNames(focusables)).toEqual(MENU_ACTIONS);
 
     // Traverse the complete sequence in both directions, including links that
     // WebKit may skip during its native keyboard navigation.
@@ -187,8 +204,8 @@ test.describe('keyboard focus regressions', () => {
   test('resizing an open mobile menu to desktop restores navigation and page interaction', async ({ page }) => {
     await page.setViewportSize({ width: 767, height: 844 });
     await page.goto('/');
-    const toggle = page.getByRole('button', { name: 'Toggle navigation menu' });
-    const menu = page.getByRole('dialog', { name: 'Navigation menu' });
+    const toggle = menuToggle(page);
+    const menu = navigationMenu(page);
     const main = page.locator('#main-content');
     const footer = page.locator('#site-footer');
     await toggle.click();
@@ -197,10 +214,7 @@ test.describe('keyboard focus regressions', () => {
 
     await page.setViewportSize({ width: 768, height: 844 });
     await expect(page.locator('#mobile-menu')).toHaveCount(0);
-    for (const background of [page.locator('header'), main, footer, page.locator('a[href="#main-content"]')]) {
-      await expect(background).not.toHaveAttribute('inert', '');
-      await expect(background).not.toHaveAttribute('aria-hidden', 'true');
-    }
+    await expectLandmarksReleased(page);
     const desktopEstimate = page.getByRole('link', { name: 'Request Estimate', exact: true });
     await expect(desktopEstimate).toBeVisible();
     await expect(desktopEstimate).toBeFocused();
@@ -224,13 +238,12 @@ test.describe('keyboard focus regressions', () => {
   test('mobile menu navigation closes cleanly and keeps route navigation working', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
-    const toggle = page.getByRole('button', { name: 'Toggle navigation menu' });
-    await toggle.click();
-    await page.getByRole('dialog', { name: 'Navigation menu' }).getByRole('link', { name: 'Case Studies' }).click();
+    await menuToggle(page).click();
+    await navigationMenu(page).getByRole('link', { name: 'Case Studies' }).click();
 
     await expect(page).toHaveURL(/\/case-studies\/?$/);
     await expect(page.getByRole('heading', { name: /Selected Case Studies/i })).toBeVisible();
-    await expect(page.getByRole('dialog', { name: 'Navigation menu' })).toBeHidden();
+    await expect(navigationMenu(page)).toBeHidden();
     await expect(page.locator('#main-content')).not.toHaveAttribute('inert', '');
     await expect(page.locator('#main-content')).toBeFocused();
   });
@@ -244,8 +257,8 @@ test.describe('keyboard focus regressions', () => {
     const main = page.locator('#main-content');
     const siteFooter = page.locator('#site-footer');
     const logo = page.getByRole('link', { name: 'Vivek Patel home' }).first();
-    const toggle = page.getByRole('button', { name: 'Toggle navigation menu' });
-    const menu = page.getByRole('dialog', { name: 'Navigation menu' });
+    const toggle = menuToggle(page);
+    const menu = navigationMenu(page);
 
     await toggle.click();
     await expect(menu).toBeVisible();
@@ -298,12 +311,7 @@ test.describe('keyboard focus regressions', () => {
   });
 
   test('pointer gallery controls still close with Escape and restore their opener', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto('/project/invoice-ocr-extraction/');
-
-    const gallery = page.getByRole('region', { name: 'Case study images' });
-    const opener = gallery.locator('.case-gallery-open');
-    const dialog = page.getByRole('dialog', { name: 'Enlarged case study images' });
+    const { gallery, opener, dialog } = await openInvoiceGallery(page);
 
     for (const control of ['zoom', 'arrow', 'thumbnail']) {
       await opener.click();
@@ -325,12 +333,7 @@ test.describe('keyboard focus regressions', () => {
   });
 
   test('gallery Escape still closes when pointer interaction leaves focus on BODY', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto('/project/invoice-ocr-extraction/');
-
-    const gallery = page.getByRole('region', { name: 'Case study images' });
-    const opener = gallery.locator('.case-gallery-open');
-    const dialog = page.getByRole('dialog', { name: 'Enlarged case study images' });
+    const { opener, dialog } = await openInvoiceGallery(page);
     await opener.click();
     await dialog.getByRole('button', { name: 'Zoom in' }).click();
 
@@ -400,10 +403,7 @@ test.describe('keyboard focus regressions', () => {
       await expect(menu).toBeHidden();
       await expect(toggle).toBeFocused();
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(previousScrollY);
-      for (const landmark of backgroundLandmarks(page)) {
-        await expect(landmark).not.toHaveAttribute('inert', '');
-        await expect(landmark).not.toHaveAttribute('aria-hidden', 'true');
-      }
+      await expectLandmarksReleased(page);
 
       // The final CTA is reachable by a real pointer hit at its measured centre.
       await toggle.click();
@@ -439,10 +439,7 @@ test.describe('keyboard focus regressions', () => {
 
       await page.setViewportSize({ width: 768, height: viewport.height });
       await expect(page.locator('#mobile-menu')).toHaveCount(0);
-      for (const landmark of backgroundLandmarks(page)) {
-        await expect(landmark).not.toHaveAttribute('inert', '');
-        await expect(landmark).not.toHaveAttribute('aria-hidden', 'true');
-      }
+      await expectLandmarksReleased(page);
       await expect(page.locator('header').getByRole('link', { name: 'Request Estimate', exact: true })).toBeFocused();
     });
   }

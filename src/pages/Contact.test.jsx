@@ -62,19 +62,43 @@ function chooseBudget(container, value) {
   fireEvent.click(screen.getByRole("option", { name: BUDGET_LABELS[value] ?? "Select your budget range" }));
 }
 
+const FIELD_SELECTORS = {
+  name: 'input[name="name"]',
+  email: 'input[name="email"]',
+  description: 'textarea[name="description"]',
+};
+
+function fillFields(container, fields) {
+  for (const [field, value] of Object.entries(fields)) {
+    fireEvent.change(container.querySelector(FIELD_SELECTORS[field]), { target: { name: field, value } });
+  }
+}
+
 function fillValidLead(container, { budget } = {}) {
-  fireEvent.change(container.querySelector('input[name="name"]'), {
-    target: { name: "name", value: "Jane Doe" },
-  });
-  fireEvent.change(container.querySelector('input[name="email"]'), {
-    target: { name: "email", value: "jane@example.com" },
-  });
+  fillFields(container, { name: "Jane Doe", email: "jane@example.com" });
   if (budget) {
     chooseBudget(container, budget);
   }
-  fireEvent.change(container.querySelector('textarea[name="description"]'), {
-    target: { name: "description", value: "Need help." },
-  });
+  fillFields(container, { description: "Need help." });
+}
+
+function submitForm(container) {
+  fireEvent.submit(container.querySelector("form"));
+}
+
+function renderGermanContact() {
+  return render(
+    <MemoryRouter initialEntries={['/de/contact/']}>
+      <Contact />
+    </MemoryRouter>,
+  );
+}
+
+function renderAndSubmitValidLead(options) {
+  const view = render(<Contact />);
+  fillValidLead(view.container, options);
+  submitForm(view.container);
+  return view;
 }
 
 function expectNoDiagnostics() {
@@ -161,11 +185,7 @@ describe("Contact form", () => {
   });
 
   it('localizes German validation and range labels while submitting the canonical budget value', async () => {
-    const { container } = render(
-      <MemoryRouter initialEntries={['/de/contact/']}>
-        <Contact />
-      </MemoryRouter>,
-    );
+    const { container } = renderGermanContact();
     const form = container.querySelector('form');
     fireEvent.submit(form);
     expect(screen.getByText('Bitte geben Sie Ihren Namen ein.')).toBeTruthy();
@@ -188,13 +208,9 @@ describe("Contact form", () => {
 
   it('explains the per-client limit in German without losing the draft', async () => {
     mockSubmitLead.mockRejectedValueOnce({ data: CLIENT_RATE_LIMIT_ERROR });
-    const { container } = render(
-      <MemoryRouter initialEntries={['/de/contact/']}>
-        <Contact />
-      </MemoryRouter>,
-    );
+    const { container } = renderGermanContact();
     fillValidLead(container);
-    fireEvent.submit(container.querySelector('form'));
+    submitForm(container);
     expect(await screen.findByText('Sie haben in kurzer Zeit mehrere Anfragen gesendet. Bitte warten Sie einige Minuten und versuchen Sie es erneut.')).toBeTruthy();
     expect(screen.getByLabelText('Vollständiger Name *').value).toBe('Jane Doe');
   });
@@ -256,9 +272,7 @@ describe("Contact form", () => {
   });
 
   it('#265: successful submission clears the saved draft and unload protection', async () => {
-    const first = render(<Contact />);
-    fillValidLead(first.container, { budget: '€5k-€10k' });
-    fireEvent.submit(first.container.querySelector('form'));
+    const first = renderAndSubmitValidLead({ budget: '€5k-€10k' });
     await screen.findByRole('status', { name: 'Request received' });
     expect(unloadIsPrevented()).toBe(false);
     first.unmount();
@@ -272,9 +286,7 @@ describe("Contact form", () => {
 
   it('#265: failed submission retains the saved draft and unload protection on return', async () => {
     mockSubmitLead.mockRejectedValueOnce({ data: EMAIL_RATE_LIMIT_ERROR });
-    const first = render(<Contact />);
-    fillValidLead(first.container, { budget: '€5k-€10k' });
-    fireEvent.submit(first.container.querySelector('form'));
+    const first = renderAndSubmitValidLead({ budget: '€5k-€10k' });
     await waitFor(() => expect(toast).toHaveBeenCalled());
     first.unmount();
 
@@ -288,9 +300,7 @@ describe("Contact form", () => {
   it.each(['before returning', 'after returning'])('#265: success %s while navigation interrupted a pending send never restores sent fields', async (timing) => {
     let resolveSubmission;
     mockSubmitLead.mockImplementationOnce(() => new Promise((resolve) => { resolveSubmission = resolve; }));
-    const first = render(<Contact />);
-    fillValidLead(first.container);
-    fireEvent.submit(first.container.querySelector('form'));
+    const first = renderAndSubmitValidLead();
     first.unmount();
 
     if (timing === 'before returning') {
@@ -324,9 +334,7 @@ describe("Contact form", () => {
     const failedToast = { dismiss: vi.fn() };
     toast.mockReturnValueOnce(failedToast);
     mockSubmitLead.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSubmission = reject; }));
-    const first = render(<Contact />);
-    fillValidLead(first.container);
-    fireEvent.submit(first.container.querySelector('form'));
+    const first = renderAndSubmitValidLead();
     first.unmount();
     await act(async () => rejectSubmission({ data: EMAIL_RATE_LIMIT_ERROR }));
     const returned = render(<Contact />);
@@ -337,9 +345,7 @@ describe("Contact form", () => {
   });
 
   it('#321: later visits keep the receipt without focusing or announcing the same outcome again', async () => {
-    const first = render(<Contact />);
-    fillValidLead(first.container);
-    fireEvent.submit(first.container.querySelector('form'));
+    const first = renderAndSubmitValidLead();
     const receipt = await screen.findByRole('status', { name: 'Request received' });
     await waitFor(() => expect(document.activeElement).toBe(receipt));
     expect(receipt.getAttribute('aria-live')).toBe('polite');
@@ -399,9 +405,7 @@ describe("Contact form", () => {
   it('#265: pending failure after navigation leaves the restored fields available for retry', async () => {
     let rejectSubmission;
     mockSubmitLead.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSubmission = reject; }));
-    const first = render(<Contact />);
-    fillValidLead(first.container);
-    fireEvent.submit(first.container.querySelector('form'));
+    const first = renderAndSubmitValidLead();
     first.unmount();
     render(<Contact />);
     await act(async () => rejectSubmission({ data: EMAIL_RATE_LIMIT_ERROR }));
@@ -447,17 +451,9 @@ describe("Contact form", () => {
 
   it("FE-002: whitespace-only required fields are treated as missing", () => {
     const { container } = render(<Contact />);
-    fireEvent.change(container.querySelector('input[name="name"]'), {
-      target: { name: "name", value: "   " },
-    });
-    fireEvent.change(container.querySelector('input[name="email"]'), {
-      target: { name: "email", value: "   " },
-    });
-    fireEvent.change(container.querySelector('textarea[name="description"]'), {
-      target: { name: "description", value: "   " },
-    });
+    fillFields(container, { name: "   ", email: "   ", description: "   " });
 
-    fireEvent.submit(container.querySelector("form"));
+    submitForm(container);
 
     expect(toast).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -470,17 +466,9 @@ describe("Contact form", () => {
 
   it("FE-003: invalid email is rejected before mutation", () => {
     const { container } = render(<Contact />);
-    fireEvent.change(container.querySelector('input[name="name"]'), {
-      target: { name: "name", value: "Jane Doe" },
-    });
-    fireEvent.change(container.querySelector('input[name="email"]'), {
-      target: { name: "email", value: "not-an-email" },
-    });
-    fireEvent.change(container.querySelector('textarea[name="description"]'), {
-      target: { name: "description", value: "Need help with a CV pipeline." },
-    });
+    fillFields(container, { name: "Jane Doe", email: "not-an-email", description: "Need help with a CV pipeline." });
 
-    fireEvent.submit(container.querySelector("form"));
+    submitForm(container);
 
     expect(toast).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -499,7 +487,7 @@ describe("Contact form", () => {
     fillValidLead(container);
     fireEvent.change(screen.getByLabelText('Full Name *'), { target: { value: name } });
     fireEvent.change(screen.getByLabelText('Email Address *'), { target: { value: email } });
-    fireEvent.submit(container.querySelector('form'));
+    submitForm(container);
     expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title, description, variant: 'destructive' }));
     expect(document.activeElement).toBe(screen.getByLabelText('Full Name *'));
     expect(mockSubmitLead).not.toHaveBeenCalled();
@@ -507,17 +495,8 @@ describe("Contact form", () => {
 
   it("FE-004: valid submit calls mutation", async () => {
     const { container } = render(<Contact />);
-    const nameEl = container.querySelector('input[name="name"]');
-    fireEvent.change(nameEl, {
-      target: { name: "name", value: "Jane Doe" },
-    });
-    fireEvent.change(container.querySelector('input[name="email"]'), {
-      target: { name: "email", value: "jane@example.com" },
-    });
-    fireEvent.change(container.querySelector('textarea[name="description"]'), {
-      target: { name: "description", value: "Need help with a CV pipeline." },
-    });
-    fireEvent.submit(container.querySelector("form"));
+    fillFields(container, { name: "Jane Doe", email: "jane@example.com", description: "Need help with a CV pipeline." });
+    submitForm(container);
     await waitFor(() => {
       expect(mockSubmitLead).toHaveBeenCalledWith(submittedLead({
         name: "Jane Doe",
@@ -541,11 +520,11 @@ describe("Contact form", () => {
       const { container } = render(<Contact />);
       expect(write).not.toHaveBeenCalled();
       fillValidLead(container);
-      fireEvent.submit(container.querySelector("form"));
+      submitForm(container);
       await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
       const token = mockSubmitLead.mock.calls[0][0].clientToken;
       expect(token).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-      fireEvent.submit(container.querySelector("form"));
+      submitForm(container);
       await waitFor(() => expect(mockSubmitLead).toHaveBeenCalledTimes(2));
       expect(mockSubmitLead.mock.calls[1][0].clientToken).toBe(token);
     } finally {
@@ -563,7 +542,7 @@ describe("Contact form", () => {
     expect(screen.queryByRole("textbox", { name: /leave this field empty/i })).toBeNull();
     fireEvent.change(trap, { target: { name: "hp_field", value: "https://spam.example" } });
     fillValidLead(container);
-    fireEvent.submit(container.querySelector("form"));
+    submitForm(container);
     await waitFor(() => {
       expect(mockSubmitLead).toHaveBeenCalledWith(submittedLead({
         name: "Jane Doe",
@@ -585,7 +564,7 @@ describe("Contact form", () => {
     const control = container.querySelector(`#${field}`);
     fireEvent.change(control, { target: { value: `  ${value}  ` } });
     const retainedValue = control.value;
-    fireEvent.submit(container.querySelector('form'));
+    submitForm(container);
 
     expect(mockSubmitLead).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(control);
@@ -604,7 +583,7 @@ describe("Contact form", () => {
       budget: ' €5k-€10k ',
       description: ` ${'d'.repeat(4997)}\r\n\td `,
     }));
-    fireEvent.submit(container.querySelector('form'));
+    submitForm(container);
     await waitFor(() => expect(mockSubmitLead).toHaveBeenCalledWith(submittedLead({
       name: 'n'.repeat(200),
       email: `${'a'.repeat(249)}@b.cd`,
@@ -626,7 +605,7 @@ describe("Contact form", () => {
     const { container } = render(<Contact />);
     const draft = renderHook(() => useContactDraft());
     act(() => draft.result.current.setFormState({ name: 'Jane', email: 'jane@example.com', budget: '', description: 'Details', [field]: value }));
-    fireEvent.submit(container.querySelector('form'));
+    submitForm(container);
     expect(mockSubmitLead).not.toHaveBeenCalled();
     const control = container.querySelector(`#${field}`);
     expect(document.activeElement).toBe(control);
@@ -644,7 +623,7 @@ describe("Contact form", () => {
     expect(budget.value).toBe('unlisted');
     expect(budget.textContent).toBe('Budget Range Choose a listed range or leave blank');
     expect(new FormData(container.querySelector('form')).get('budget')).toBe('unlisted');
-    fireEvent.submit(container.querySelector('form'));
+    submitForm(container);
     expect(document.activeElement).toBe(budget);
     expect(mockSubmitLead).not.toHaveBeenCalled();
     await user.click(budget);
@@ -662,24 +641,14 @@ describe("Contact form", () => {
     expect(draft.result.current.formState.budget).toBe('');
     expect(budget.getAttribute('aria-invalid')).toBe('false');
     expect(screen.queryByText('Choose one of the listed budget ranges, or leave it blank.')).toBeNull();
-    fireEvent.submit(container.querySelector('form'));
+    submitForm(container);
     await waitFor(() => expect(mockSubmitLead).toHaveBeenCalledWith(submittedLead({ name: 'Jane', email: 'jane@example.com', budget: undefined, description: 'Details' })));
     draft.unmount();
   });
 
   it("FE-005: mutation failure shows the backend rate-limit message in toast", async () => {
     mockSubmitLead.mockRejectedValue({ data: EMAIL_RATE_LIMIT_ERROR });
-    const { container } = render(<Contact />);
-    fireEvent.change(container.querySelector('input[name="name"]'), {
-      target: { name: "name", value: "Jane Doe" },
-    });
-    fireEvent.change(container.querySelector('input[name="email"]'), {
-      target: { name: "email", value: "jane@example.com" },
-    });
-    fireEvent.change(container.querySelector('textarea[name="description"]'), {
-      target: { name: "description", value: "Need help." },
-    });
-    fireEvent.submit(container.querySelector("form"));
+    const { container } = renderAndSubmitValidLead();
     await waitFor(() => {
       expect(toast).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -697,10 +666,8 @@ describe("Contact form", () => {
   it("shows server validation failures without diagnostics or submitted text", async () => {
     mockSubmitLead.mockRejectedValue({ data: CONTACT_LEAD_VALIDATION_ERROR });
     const { container } = render(<Contact />);
-    fireEvent.change(container.querySelector('input[name="name"]'), { target: { value: "Private Name" } });
-    fireEvent.change(container.querySelector('input[name="email"]'), { target: { value: "private@example.com" } });
-    fireEvent.change(container.querySelector('textarea[name="description"]'), { target: { value: "Private valid text." } });
-    fireEvent.submit(container.querySelector("form"));
+    fillFields(container, { name: "Private Name", email: "private@example.com", description: "Private valid text." });
+    submitForm(container);
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Submission Failed",
       description: CONTACT_LEAD_VALIDATION_ERROR,
@@ -719,7 +686,7 @@ describe("Contact form", () => {
 
   it('shows a field-specific inline error for each missing required field', () => {
     const { container } = render(<Contact />);
-    fireEvent.submit(container.querySelector('form'));
+    submitForm(container);
 
     expect(screen.getByText('Name is required.')).toBeTruthy();
     expect(screen.getByText('Email is required.')).toBeTruthy();
@@ -738,34 +705,18 @@ describe("Contact form", () => {
     ['description', 'Project description is required.', { name: 'Jane Doe', email: 'jane@example.com' }],
   ])('rejects when only %s is missing', (missing, message, filled) => {
     const { container } = render(<Contact />);
-    if (filled.name) {
-      fireEvent.change(container.querySelector('input[name="name"]'), {
-        target: { name: 'name', value: filled.name },
-      });
-    }
-    if (filled.email) {
-      fireEvent.change(container.querySelector('input[name="email"]'), {
-        target: { name: 'email', value: filled.email },
-      });
-    }
-    if (filled.description) {
-      fireEvent.change(container.querySelector('textarea[name="description"]'), {
-        target: { name: 'description', value: filled.description },
-      });
-    }
-    fireEvent.submit(container.querySelector('form'));
+    fillFields(container, filled);
+    submitForm(container);
     expect(screen.getByText(message)).toBeTruthy();
     expect(mockSubmitLead).not.toHaveBeenCalled();
   });
 
   it('clears a field error when that field is corrected', () => {
     const { container } = render(<Contact />);
-    fireEvent.submit(container.querySelector('form'));
+    submitForm(container);
     expect(container.querySelector('input[name="name"]').getAttribute('aria-invalid')).toBe('true');
 
-    fireEvent.change(container.querySelector('input[name="name"]'), {
-      target: { name: 'name', value: 'Jane Doe' },
-    });
+    fillFields(container, { name: 'Jane Doe' });
 
     expect(container.querySelector('input[name="name"]').getAttribute('aria-invalid')).toBe('false');
     expect(screen.queryByText('Name is required.')).toBeNull();
@@ -774,16 +725,8 @@ describe("Contact form", () => {
 
   it('marks an invalid email with aria-invalid and does not call the mutation', () => {
     const { container } = render(<Contact />);
-    fireEvent.change(container.querySelector('input[name="name"]'), {
-      target: { name: 'name', value: 'Jane Doe' },
-    });
-    fireEvent.change(container.querySelector('input[name="email"]'), {
-      target: { name: 'email', value: 'not-an-email' },
-    });
-    fireEvent.change(container.querySelector('textarea[name="description"]'), {
-      target: { name: 'description', value: 'Need help with a CV pipeline.' },
-    });
-    fireEvent.submit(container.querySelector('form'));
+    fillFields(container, { name: 'Jane Doe', email: 'not-an-email', description: 'Need help with a CV pipeline.' });
+    submitForm(container);
 
     expect(container.querySelector('input[name="email"]').getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('Enter a valid email address.')).toBeTruthy();
@@ -792,16 +735,8 @@ describe("Contact form", () => {
 
   it('lowercases a trimmed email and omits an empty budget', async () => {
     const { container } = render(<Contact />);
-    fireEvent.change(container.querySelector('input[name="name"]'), {
-      target: { name: 'name', value: ' Jane Doe ' },
-    });
-    fireEvent.change(container.querySelector('input[name="email"]'), {
-      target: { name: 'email', value: '  Jane@Example.COM  ' },
-    });
-    fireEvent.change(container.querySelector('textarea[name="description"]'), {
-      target: { name: 'description', value: ' Need help. ' },
-    });
-    fireEvent.submit(container.querySelector('form'));
+    fillFields(container, { name: ' Jane Doe ', email: '  Jane@Example.COM  ', description: ' Need help. ' });
+    submitForm(container);
 
     await waitFor(() => {
       expect(mockSubmitLead).toHaveBeenCalledWith(submittedLead({
@@ -818,17 +753,7 @@ describe("Contact form", () => {
 
   it('keeps entered values after a mutation failure', async () => {
     mockSubmitLead.mockRejectedValue({ data: EMAIL_RATE_LIMIT_ERROR });
-    const { container } = render(<Contact />);
-    fireEvent.change(container.querySelector('input[name="name"]'), {
-      target: { name: 'name', value: 'Jane Doe' },
-    });
-    fireEvent.change(container.querySelector('input[name="email"]'), {
-      target: { name: 'email', value: 'jane@example.com' },
-    });
-    fireEvent.change(container.querySelector('textarea[name="description"]'), {
-      target: { name: 'description', value: 'Need help.' },
-    });
-    fireEvent.submit(container.querySelector('form'));
+    const { container } = renderAndSubmitValidLead();
 
     await waitFor(() => {
       expect(toast).toHaveBeenCalledWith(
@@ -849,15 +774,7 @@ describe("Contact form", () => {
       }),
     );
     const { container } = render(<Contact />);
-    fireEvent.change(container.querySelector('input[name="name"]'), {
-      target: { name: 'name', value: 'Jane Doe' },
-    });
-    fireEvent.change(container.querySelector('input[name="email"]'), {
-      target: { name: 'email', value: 'jane@example.com' },
-    });
-    fireEvent.change(container.querySelector('textarea[name="description"]'), {
-      target: { name: 'description', value: 'Need help.' },
-    });
+    fillValidLead(container);
     const form = container.querySelector('form');
     fireEvent.submit(form);
     fireEvent.submit(form);
@@ -955,18 +872,7 @@ describe("Contact form", () => {
   });
 
   it('sends a chosen budget with the lead', async () => {
-    const { container } = render(<Contact />);
-    fireEvent.change(container.querySelector('input[name="name"]'), {
-      target: { name: 'name', value: 'Jane Doe' },
-    });
-    fireEvent.change(container.querySelector('input[name="email"]'), {
-      target: { name: 'email', value: 'jane@example.com' },
-    });
-    chooseBudget(container, '< €5k');
-    fireEvent.change(container.querySelector('textarea[name="description"]'), {
-      target: { name: 'description', value: 'Need help.' },
-    });
-    fireEvent.submit(container.querySelector('form'));
+    const { container } = renderAndSubmitValidLead({ budget: '< €5k' });
 
     await waitFor(() => {
       expect(mockSubmitLead).toHaveBeenCalledWith(submittedLead({
@@ -1075,7 +981,7 @@ describe('#230: contact outcome focus and receipt', () => {
     await user.keyboard('{Enter}');
     expect(submitButton().disabled).toBe(true);
 
-    fireEvent.submit(container.querySelector('form'));
+    submitForm(container);
     expect(mockSubmitLead).toHaveBeenCalledTimes(1);
 
     await act(async () => {
@@ -1121,11 +1027,7 @@ describe('#230: contact outcome focus and receipt', () => {
   });
 
   it('renders a success status without a success toast', async () => {
-    const { container } = render(<Contact />);
-    fireEvent.change(container.querySelector('input[name="name"]'), { target: { value: 'Jane Doe' } });
-    fireEvent.change(container.querySelector('input[name="email"]'), { target: { value: 'jane@example.com' } });
-    fireEvent.change(container.querySelector('textarea[name="description"]'), { target: { value: 'Need help.' } });
-    fireEvent.submit(container.querySelector('form'));
+    const { container } = renderAndSubmitValidLead();
 
     await waitFor(() => expect(receipt()).not.toBeNull());
     expect(toast).not.toHaveBeenCalled();
@@ -1274,9 +1176,7 @@ describe("Contact form submission failures (#231)", () => {
     ["undefined rejection", undefined],
   ])("shows fixed safe guidance for %s", async (_label, rejection) => {
     mockSubmitLead.mockRejectedValue(rejection);
-    const { container } = render(<Contact />);
-    fillValidLead(container);
-    fireEvent.submit(container.querySelector("form"));
+    const { container } = renderAndSubmitValidLead();
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Submission Failed",
@@ -1298,9 +1198,7 @@ describe("Contact form submission failures (#231)", () => {
     ["client rate limit", { data: CLIENT_RATE_LIMIT_ERROR }, CLIENT_RATE_LIMIT_ERROR, true],
   ])("keeps allowlisted %s actionable", async (_label, rejection, expected, captured) => {
     mockSubmitLead.mockRejectedValue(rejection);
-    const { container } = render(<Contact />);
-    fillValidLead(container);
-    fireEvent.submit(container.querySelector("form"));
+    const { container } = renderAndSubmitValidLead();
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Submission Failed",
