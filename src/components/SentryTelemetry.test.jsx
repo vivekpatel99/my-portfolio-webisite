@@ -41,4 +41,16 @@ describe('SentryTelemetry', () => {
     expect(initializeSentryTelemetry).toHaveBeenCalledTimes(1);
     expect(closeSentryTelemetry).toHaveBeenCalledTimes(1);
   });
+
+  it('requests a fresh start only when consent returns after withdrawal', () => {
+    const { rerender } = render(<SentryTelemetry hasConsent />);
+    rerender(<SentryTelemetry hasConsent={false} />);
+    rerender(<SentryTelemetry hasConsent />);
+    rerender(<SentryTelemetry hasConsent />);
+
+    expect(initializeSentryTelemetry).toHaveBeenCalledTimes(2);
+    expect(closeSentryTelemetry).toHaveBeenCalledTimes(1);
+    expect(closeSentryTelemetry.mock.invocationCallOrder[0])
+      .toBeLessThan(initializeSentryTelemetry.mock.invocationCallOrder[1]);
+  });
 });

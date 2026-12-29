@@ -15,7 +15,28 @@ test('navigation while withdrawn cannot create an automatic session exported aft
   expect(await page.evaluate(() => window.qa.envelopes.filter(([, items]) => (
     items.some(([header]) => header.type === 'session' || header.type === 'sessions')
   )))).toEqual([]);
-  expect(await page.evaluate(() => Boolean(window.qa.sdk.getCurrentHub().getScope().getSession()))).toBe(false);
+  expect(await page.evaluate(() => Boolean(window.qa.sdk.getIsolationScope().getSession()))).toBe(false);
+  expect(await page.evaluate(() => Boolean(window.qa.sdk.getCurrentScope().getSession()))).toBe(false);
+});
+
+test('only breadcrumbs from the current consent period reach a fresh error', async ({ page }) => {
+  await setup(page, 'buffer');
+  expect(await page.evaluate(() => Boolean(window.qa.releaseSdk))).toBe(false);
+  await accept(page);
+  await page.evaluate(() => window.qa.sdk.addBreadcrumb({ message: 'PRIOR_CRUMB' }));
+  await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
+  await stopped(page);
+  await page.evaluate(() => window.qa.sdk.addBreadcrumb({ message: 'WITHDRAWN_CRUMB' }));
+  await accept(page);
+  await page.evaluate(async () => {
+    window.qa.sdk.addBreadcrumb({ message: 'FRESH_CRUMB' });
+    window.qa.telemetry.captureException(new Error('BREADCRUMB_CHECK'));
+    await window.qa.client.flush();
+  });
+  const envelopes = await page.evaluate(() => JSON.stringify(window.qa.envelopes));
+  expect(envelopes).toContain('FRESH_CRUMB');
+  expect(envelopes).not.toContain('PRIOR_CRUMB');
+  expect(envelopes).not.toContain('WITHDRAWN_CRUMB');
 });
 
 test('withdrawn global errors cannot become client reports after reaccept', async ({ page }) => {
@@ -59,7 +80,14 @@ async function accept(page) {
   await page.waitForFunction(() => window.qa.releaseSdk);
   await page.evaluate(() => window.qa.releaseSdk());
   await page.waitForFunction(() => window.qa.replay?.getReplayId());
-  expect(await page.evaluate(() => window.qa.sdkVersion)).toBe('7.120.4');
+  expect(await page.evaluate(() => window.qa.sdkVersion)).toBe('11.29.0');
+}
+
+async function settleFirstInteraction(page) {
+  // v11 Web Vitals removes its three LCP listeners on the first trusted
+  // interaction, during idle time. Compare full listener counts after that.
+  await page.keyboard.press('Shift');
+  await page.waitForFunction(() => !window.qa.hasLcpListeners(), null, { timeout: 5000 });
 }
 
 async function stopped(page) {
@@ -70,6 +98,7 @@ async function stopped(page) {
     buffer: Boolean(window.qa.replay._replay.eventBuffer),
   }))).toEqual({ recorder: false, enabled: false, buffer: false });
   expect(await page.evaluate(() => sessionStorage.getItem('sentryReplaySession'))).toBeNull();
+  await expect.poll(() => page.evaluate(() => window.qa.workerListeners().length)).toBe(0);
 }
 
 for (const mode of ['session', 'buffer']) {
@@ -82,6 +111,7 @@ for (const mode of ['session', 'buffer']) {
     expect(await page.evaluate(() => Boolean(window.qa.replay._replay._stopRecording))).toBe(true);
     expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('sentryReplaySession')).id))
       .toBe(await page.evaluate(() => window.qa.replay.getReplayId()));
+    await settleFirstInteraction(page);
     const activeListeners = await page.evaluate(() => window.qa.listenerCount());
     await page.getByRole('button', { name: 'Interact', exact: true }).click();
     await page.getByLabel('Public input').fill('MASKED_TYPED_INPUT');
@@ -103,6 +133,7 @@ for (const mode of ['session', 'buffer']) {
       await window.qa.replay.flush();
     });
     await page.waitForTimeout(5500);
+    await stopped(page);
     expect(await page.evaluate(() => window.qa.envelopes.length)).toBe(beforeWithdrawal);
     expect(await page.evaluate(() => window.qa.recordingEvents.length)).toBe(recorded);
 
@@ -192,6 +223,7 @@ for (const rejects of [false, true]) {
   test(`buffer: error-triggered ${rejects ? 'failed' : 'successful'} send cannot restart a withdrawn recorder`, async ({ page }) => {
     await setup(page, 'buffer');
     await accept(page);
+    await settleFirstInteraction(page);
     const activeListeners = await page.evaluate(() => window.qa.listenerCount());
     await page.evaluate((reject) => {
       window.qa.holdSends = true;
@@ -259,6 +291,7 @@ for (const mode of ['session', 'buffer']) {
     await page.waitForFunction(() => window.qa.replay._replay.eventBuffer.type === 'worker');
     await page.evaluate(() => {
       window.qa.holdWorkerFinish = true;
+      window.qa.heldWorker = window.qa.replay._replay.eventBuffer._compression._worker;
       window.qa.pendingFlush = window.qa.replay.flush();
     });
     await page.waitForFunction(() => window.qa.releaseWorker);
@@ -267,6 +300,8 @@ for (const mode of ['session', 'buffer']) {
     await page.getByRole('button', { name: 'Accept', exact: true }).click();
     await page.evaluate(() => { window.qa.holdWorkerFinish = false; window.qa.releaseWorker(); });
     await page.waitForFunction(() => window.qa.replay.getReplayId(), null, { timeout: 2000 });
+    await page.evaluate(() => window.qa.pendingFlush);
+    expect(await page.evaluate(() => window.qa.heldWorker._pending.size)).toBe(0);
     expect(await page.evaluate(() => window.qa.initCount)).toBe(1);
     expect(await page.evaluate(() => window.qa.envelopes.some(([, items]) => items.some(([header]) => header.type === 'replay_event')))).toBe(false);
     await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
@@ -282,8 +317,7 @@ async function recordingListenerCount(page, pendingWork) {
     await buffer.ensureWorkerIsLoaded();
     if (buffer.type !== 'worker') throw new Error('Replay compression worker did not start');
   });
-  // Worker readiness can precede buffered event acknowledgements. Capture the
-  // count in the same turn that observes their temporary listeners are gone.
+  // Wait for every buffered event acknowledgement before counting listeners.
   const handle = await page.waitForFunction(() => window.qa.settledListenerCount(), null, { timeout: 5000 });
   const { count } = await handle.jsonValue();
   return count;
@@ -295,6 +329,7 @@ for (const mode of ['session', 'buffer']) {
       await setup(page, mode);
       await page.evaluate((work) => { window.qa.compression = work === 'compression'; }, pendingWork);
       await accept(page);
+      await settleFirstInteraction(page);
       const activeListeners = await recordingListenerCount(page, pendingWork);
       await page.evaluate((work) => {
         const recorder = window.qa.replay._replay;
@@ -357,6 +392,7 @@ for (const mode of ['session', 'buffer']) {
     await page.waitForFunction(() => window.qa.replay._replay.eventBuffer.type === 'worker');
     await page.evaluate(() => {
       window.qa.holdWorkerFinish = true;
+      window.qa.heldWorker = window.qa.replay._replay.eventBuffer._compression._worker;
       window.qa.pendingFlush = window.qa.replay.flush();
     });
     await page.waitForFunction(() => window.qa.releaseWorker);
@@ -370,13 +406,15 @@ for (const mode of ['session', 'buffer']) {
       recorder.session.started = Date.now() - recorder.getOptions().maxReplayDuration - 1;
       window.dispatchEvent(new Event('focus'));
     });
-    expect(await page.evaluate(() => window.qa.refreshStopReason)).toBe('refresh session');
+    expect(await page.evaluate(() => window.qa.refreshStopReason)).toBe('sessionExpired');
     await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
     await page.getByRole('button', { name: 'Accept', exact: true }).click();
     await page.waitForTimeout(250);
     expect(await page.evaluate(() => Boolean(window.qa.replay.getReplayId()))).toBe(false);
     await page.evaluate(() => { window.qa.holdWorkerFinish = false; window.qa.releaseWorker(); });
     await page.waitForFunction(() => window.qa.replay.getReplayId(), null, { timeout: 2000 });
+    await page.evaluate(() => window.qa.pendingFlush);
+    expect(await page.evaluate(() => window.qa.heldWorker._pending.size)).toBe(0);
     expect(await page.evaluate(() => Boolean(window.qa.replay._replay._stopRecording))).toBe(true);
     expect(await page.evaluate(() => window.qa.envelopes.length)).toBe(0);
     await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
@@ -405,7 +443,7 @@ for (const mode of ['session', 'buffer']) {
       window.qa.flushSettled = false;
       window.qa.pendingFlush = window.qa.replay.flush().finally(() => { window.qa.flushSettled = true; });
     });
-    await page.waitForFunction(() => window.qa.failureStopReason === 'addEvent');
+    await page.waitForFunction(() => window.qa.failureStopReason === 'eventBufferError');
     await page.waitForFunction(() => window.qa.flushSettled, null, { timeout: 2000 });
     await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
     await accept(page);
@@ -420,40 +458,42 @@ test('navigation tracing cannot cross a withdrawn consent interval', async ({ pa
   await page.evaluate(() => { window.qa.tracing = true; });
   await accept(page);
   await page.evaluate(async () => {
-    window.qa.sdk.getActiveTransaction().finish();
+    window.qa.sdk.getActiveSpan().end();
     await window.qa.client.flush();
   });
   await expect.poll(() => page.evaluate(() => window.qa.envelopes.some(([, items]) => items.some(([header, event]) => header.type === 'transaction' && event.contexts.trace.op === 'pageload')))).toBe(true);
   await page.evaluate(() => {
-    window.qa.allowedTrace = window.qa.sdk.startTransaction({ name: 'CONSENTED_TRACE' });
-    window.qa.allowedTrace.finish();
+    window.qa.allowedTrace = window.qa.sdk.startInactiveSpan({ parentSpan: null, name: 'CONSENTED_TRACE' });
+    window.qa.allowedTrace.end();
   });
   await expect.poll(() => page.evaluate(() => JSON.stringify(window.qa.envelopes))).toContain('CONSENTED_TRACE');
   await page.evaluate(() => {
     history.pushState({}, '', '/before-withdrawal');
-    window.qa.previousTrace = window.qa.sdk.getActiveTransaction();
+    window.qa.previousTrace = window.qa.sdk.getActiveSpan();
   });
   expect(await page.evaluate(() => window.qa.previousTrace.isRecording())).toBe(true);
   await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
   await stopped(page);
   await page.evaluate(() => {
     history.pushState({}, '', '/WITHOUT_CONSENT');
-    window.qa.withdrawnTrace = window.qa.sdk.getActiveTransaction();
+    // v11 keeps the disabled navigation's non-recording span off the active scope.
+    window.qa.withdrawnTrace = window.qa.client._sentry_idleSpan;
   });
   await accept(page);
   await page.evaluate(async () => {
-    window.qa.previousTrace.finish();
-    window.qa.withdrawnTrace.finish();
+    window.qa.previousTrace.end();
+    window.qa.withdrawnTrace.end();
     await window.qa.client.flush();
   });
   const sent = await page.evaluate(() => window.qa.envelopes.flatMap(([, items]) => items.filter(([header]) => header.type === 'transaction').map(([, event]) => event.transaction)));
+  expect(await page.evaluate(() => JSON.stringify(window.qa.envelopes))).not.toContain('telemetry.consent_epoch');
   expect(sent).not.toContain('/WITHOUT_CONSENT');
   expect(sent.join('\n')).not.toContain('WITHOUT_CONSENT');
   expect(sent).not.toContain('/before-withdrawal');
   expect(await page.evaluate(() => window.qa.withdrawnTrace.isRecording())).toBe(false);
   await page.evaluate(async () => {
     history.pushState({}, '', '/AFTER_REACCEPT');
-    window.qa.sdk.getActiveTransaction().finish();
+    window.qa.sdk.getActiveSpan().end();
     await window.qa.client.flush();
   });
   await expect.poll(() => page.evaluate(() => JSON.stringify(window.qa.envelopes))).toContain('AFTER_REACCEPT');
@@ -467,7 +507,7 @@ test('a queued transaction is discarded after withdrawal and reaccept', async ({
     window.qa.client.addEventProcessor((event) => event.transaction === 'QUEUED_TRACE'
       ? new Promise((resolve) => { window.qa.releaseTrace = () => resolve(event); })
       : event);
-    window.qa.sdk.startTransaction({ name: 'QUEUED_TRACE' }).finish();
+    window.qa.sdk.startInactiveSpan({ parentSpan: null, name: 'QUEUED_TRACE' }).end();
   });
   await page.waitForFunction(() => window.qa.releaseTrace);
   await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
@@ -476,7 +516,7 @@ test('a queued transaction is discarded after withdrawal and reaccept', async ({
   await page.evaluate(async () => {
     window.qa.releaseTrace();
     await window.qa.client.flush();
-    window.qa.sdk.startTransaction({ name: 'FRESH_TRACE' }).finish();
+    window.qa.sdk.startInactiveSpan({ parentSpan: null, name: 'FRESH_TRACE' }).end();
     await window.qa.client.flush();
   });
   await expect.poll(() => page.evaluate(() => JSON.stringify(window.qa.envelopes))).toContain('FRESH_TRACE');

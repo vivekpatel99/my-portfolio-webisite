@@ -10,7 +10,7 @@ vi.mock('@/lib/convexClient', () => ({ convexDeploymentOrigin: 'https://test.con
 
 let release;
 let sdk;
-let close;
+let flush;
 let load;
 let scope;
 let replayStop;
@@ -23,26 +23,38 @@ beforeEach(() => {
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('VITE_SENTRY_DSN', 'test-dsn');
   const gate = new Promise((resolve) => { release = resolve; });
-  close = vi.fn();
+  flush = vi.fn(() => Promise.resolve(true));
   replayStop = vi.fn(() => Promise.resolve());
   replayStart = vi.fn();
   clientOptions = { enabled: true, tracesSampleRate: 0.2 };
   send = vi.fn(() => Promise.resolve({ statusCode: 200 }));
-  scope = { setTag: vi.fn() };
-  const client = { close, getOptions: () => clientOptions, getDsn: () => 'synthetic-dsn' };
+  scope = { setTag: vi.fn(), clearBreadcrumbs: vi.fn() };
+  const client = {
+    flush,
+    getOptions: () => clientOptions,
+    getDsn: () => 'synthetic-dsn',
+    addIntegration: vi.fn((integration) => {
+      integration._replay = { initializeSampling: replayStart, startRecording: vi.fn(), stop: replayStop };
+      integration._replay.initializeSampling();
+    }),
+  };
   sdk = {
-    init: vi.fn(),
+    init: vi.fn((options) => { clientOptions.tracePropagationTargets = options.tracePropagationTargets; }),
     browserTracingIntegration: vi.fn(() => 'tracing'),
-    Replay: class {
-      constructor(options) {
-        sdk.replayOptions = options;
-        this._replay = { eventBuffer: null, stop: () => replayStop() };
-      }
-      _initialize() { replayStart(); }
-      stop() { return replayStop(); }
+    getDefaultIntegrations: () => [{ name: 'BrowserSession' }, { name: 'GlobalHandlers' }],
+    replayIntegration(options) {
+      sdk.replayOptions = options;
+      return {
+        flush: vi.fn(),
+        stop: replayStop,
+        getReplayId: () => 'synthetic-replay',
+      };
     },
     makeFetchTransport: () => ({ send, flush: () => Promise.resolve(true) }),
-    getCurrentHub: () => ({ getClient: () => client }),
+    getClient: () => client,
+    getRootSpan: (span) => span,
+    getIsolationScope: () => scope,
+    getCurrentScope: () => scope,
     withScope: vi.fn((callback) => callback(scope)),
     captureException: vi.fn(),
   };
@@ -79,11 +91,16 @@ describe('deferred Sentry SDK', () => {
     expect(sdk.init).toHaveBeenCalledTimes(1);
     expect(sdk.init).toHaveBeenCalledWith(expect.objectContaining({
       sendDefaultPii: false,
+      sendClientReports: false,
+      autoSessionTracking: false,
+      defaultIntegrations: [{ name: 'GlobalHandlers' }],
+      traceLifecycle: 'static',
       tracesSampleRate: 0.2,
       replaysSessionSampleRate: 0.05,
       replaysOnErrorSampleRate: 1,
       tracePropagationTargets: ['localhost', 'https://test.convex.cloud'],
     }));
+    expect(sdk.browserTracingIntegration).toHaveBeenCalledWith({ enableInp: false, linkPreviousTrace: 'off' });
     expect(sdk.replayOptions).toEqual({
       beforeErrorSampling: expect.any(Function),
       maskAllText: true,
@@ -98,7 +115,9 @@ describe('deferred Sentry SDK', () => {
     telemetry.closeSentryTelemetry();
     expect(replayStop).toHaveBeenCalledTimes(1);
     expect(clientOptions.enabled).toBe(false);
-    expect(close).toHaveBeenCalledWith(2000);
+    expect(replayStop).toHaveBeenCalledWith({ flush: false });
+    expect(flush).toHaveBeenCalledWith(2000);
+    expect(scope.clearBreadcrumbs).toHaveBeenCalledTimes(2);
     telemetry.captureException(error);
     expect(sdk.captureException).toHaveBeenCalledTimes(1);
   });
@@ -192,7 +211,7 @@ describe('deferred Sentry SDK', () => {
     await pending;
     const options = sdk.init.mock.calls[0][0];
     const transport = options.transport({});
-    expect(sdk.getCurrentHub().getClient().getDsn()).toBe('synthetic-dsn');
+    expect(sdk.getClient().getDsn()).toBe('synthetic-dsn');
     const envelope = ['synthetic'];
     await transport.send(envelope);
     expect(send).toHaveBeenCalledTimes(1);
@@ -203,8 +222,10 @@ describe('deferred Sentry SDK', () => {
     let finishStop;
     replayStop.mockImplementationOnce(() => new Promise((resolve) => { finishStop = resolve; }));
     const stopping = telemetry.closeSentryTelemetry();
-    expect(sdk.getCurrentHub().getClient().getDsn()).toBeUndefined();
+    expect(sdk.getClient().getDsn()).toBeUndefined();
     const accepting = telemetry.initializeSentryTelemetry();
+    const teardownError = { message: 'during teardown' };
+    options.integrations[0].preprocessEvent(teardownError);
     await expect(transport.send(envelope)).resolves.toEqual({ statusCode: 0 });
     expect(send).toHaveBeenCalledTimes(2);
     expect(replayStart).toHaveBeenCalledTimes(1);
@@ -212,9 +233,11 @@ describe('deferred Sentry SDK', () => {
     await stopping;
     await accepting;
     expect(clientOptions.enabled).toBe(true);
-    expect(sdk.getCurrentHub().getClient().getDsn()).toBe('synthetic-dsn');
+    expect(options.beforeSend(teardownError)).toBeNull();
+    expect(sdk.getClient().getDsn()).toBe('synthetic-dsn');
     expect(sdk.init).toHaveBeenCalledTimes(1);
     expect(replayStart).toHaveBeenCalledTimes(2);
+    expect(sdk.getClient().addIntegration).toHaveBeenCalledTimes(1);
     finishResponse({ statusCode: 200 });
     await expect(oldResponse).resolves.toEqual({ statusCode: 0 });
     await expect(transport.send(envelope)).resolves.toEqual({ statusCode: 200 });
@@ -231,34 +254,38 @@ it('rejects tracing from an earlier consent period and stops active transactions
   const hooks = {};
   options.integrations[0].setup({ on: (name, callback) => { hooks[name] = callback; } });
   const transaction = () => {
-    const trace = { sampled: true, tags: {} };
-    trace.setTag = (key, value) => { trace.tags[key] = value; };
-    trace.finish = vi.fn(() => hooks.finishTransaction(trace));
-    hooks.startTransaction(trace);
+    const trace = { data: {} };
+    trace.setAttribute = (key, value) => { trace.data[key] = value; };
+    trace.end = vi.fn(() => hooks.spanEnd(trace));
+    trace.isRecording = () => trace.end.mock.calls.length === 0;
+    hooks.spanStart(trace);
     return trace;
   };
+  const event = (trace, name) => ({ contexts: { trace: { data: { ...trace.data } } }, transaction: name });
   const old = transaction();
   const oldError = { message: 'queued error' };
   options.integrations[0].preprocessEvent(oldError);
   expect(options.beforeSend(oldError)).toEqual({ message: 'queued error', tags: {} });
-  const queued = { tags: { ...old.tags }, transaction: 'old' };
-  expect(options.beforeSendTransaction(queued)).toEqual({ tags: {}, transaction: 'old' });
+  const queued = event(old, 'old');
+  expect(options.beforeSendTransaction(queued)).toEqual({ contexts: { trace: { data: {} } }, transaction: 'old' });
   await telemetry.closeSentryTelemetry();
-  expect(old.sampled).toBe(false);
-  expect(old.finish).toHaveBeenCalledOnce();
+  expect(old.isRecording()).toBe(false);
+  expect(old.end).toHaveBeenCalledOnce();
   expect(clientOptions).not.toHaveProperty('tracesSampleRate');
+  expect(clientOptions.tracePropagationTargets).toEqual([]);
   expect(options.beforeBreadcrumb({ category: 'navigation' }, {})).toBeNull();
   const withdrawn = transaction();
-  expect(withdrawn.sampled).toBe(false);
+  expect(withdrawn.isRecording()).toBe(false);
   await telemetry.initializeSentryTelemetry();
   expect(clientOptions.tracesSampleRate).toBe(0.2);
+  expect(clientOptions.tracePropagationTargets).toEqual(['localhost', 'https://test.convex.cloud']);
   expect(options.beforeSendTransaction(queued)).toBeNull();
   expect(options.beforeSend(oldError)).toBeNull();
   const freshError = { message: 'fresh error' };
   options.integrations[0].preprocessEvent(freshError);
   expect(options.beforeSend(freshError)).toEqual({ message: 'fresh error', tags: {} });
-  expect(options.beforeSendTransaction({ tags: withdrawn.tags })).toBeNull();
+  expect(options.beforeSendTransaction(event(withdrawn, 'withdrawn'))).toBeNull();
   const fresh = transaction();
-  expect(options.beforeSendTransaction({ tags: fresh.tags, transaction: 'fresh' }))
-    .toEqual({ tags: {}, transaction: 'fresh' });
+  expect(options.beforeSendTransaction(event(fresh, 'fresh')))
+    .toEqual({ contexts: { trace: { data: {} } }, transaction: 'fresh' });
 });
