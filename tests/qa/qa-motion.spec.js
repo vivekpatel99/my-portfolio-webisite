@@ -264,7 +264,7 @@ async function expectContactFeedbackVisible(page, transport) {
   await expect.poll(() => transport.state.mutations.length).toBe(1);
 
   transport.releasePending('failure');
-  const failureToast = page.getByRole('status').filter({
+  const failureToast = page.getByRole('region', { name: 'Notifications (F8)' }).getByRole('listitem').filter({
     has: page.getByText('Submission Failed', { exact: true }),
   });
   await expect(failureToast).toBeVisible();

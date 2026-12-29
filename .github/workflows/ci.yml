@@ -209,7 +209,7 @@ jobs:
           - { browser: webkit, shard: 3, shards: 4 }
           - { browser: webkit, shard: 4, shards: 4 }
     runs-on: ubuntu-latest
-    container: mcr.microsoft.com/playwright:v1.60.0-noble
+    container: mcr.microsoft.com/playwright:v1.66.1-noble
     timeout-minutes: 15
     env:
       QA_LOCAL_ONLY: "1"
@@ -298,7 +298,7 @@ jobs:
           - { browser: webkit, shard: 2, shards: 3 }
           - { browser: webkit, shard: 3, shards: 3 }
     runs-on: ubuntu-latest
-    container: mcr.microsoft.com/playwright:v1.60.0-noble
+    container: mcr.microsoft.com/playwright:v1.66.1-noble
     timeout-minutes: 15
     env:
       QA_LOCAL_ONLY: "1"
@@ -335,7 +335,7 @@ jobs:
           - { browser: webkit, viewport: mobile, shard: 1, shards: 2 }
           - { browser: webkit, viewport: mobile, shard: 2, shards: 2 }
     runs-on: ubuntu-latest
-    container: mcr.microsoft.com/playwright:v1.60.0-noble
+    container: mcr.microsoft.com/playwright:v1.66.1-noble
     timeout-minutes: 15
     env:
       QA_LOCAL_ONLY: "1"
@@ -376,7 +376,7 @@ jobs:
           - chromium
           - webkit
     runs-on: ubuntu-latest
-    container: mcr.microsoft.com/playwright:v1.60.0-noble
+    container: mcr.microsoft.com/playwright:v1.66.1-noble
     timeout-minutes: 15
     env:
       QA_LOCAL_ONLY: "1"
@@ -416,7 +416,7 @@ jobs:
           - semantics,typography,navigation-ctas
           - footer-targets,color-scheme,budget,action-family
     runs-on: ubuntu-latest
-    container: mcr.microsoft.com/playwright:v1.60.0-noble
+    container: mcr.microsoft.com/playwright:v1.66.1-noble
     timeout-minutes: 30
     env:
       QA_LOCAL_ONLY: "1"
