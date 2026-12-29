@@ -147,10 +147,7 @@ test.describe('route chunk recovery', () => {
     expect(page.context().pages().length).toBe(pagesBefore);
     expect(tracked.loads).toBe(1);
     expect(chunk.requests).toBeGreaterThan(requestsAfterFailure);
-    // WebKit keeps failing the exact module URL; recovery must cache-bust. Chromium may reuse it.
-    if (test.info().project.name.includes('webkit')) {
-      expect(chunk.urls.some((url) => /[?&]retry=\d+/.test(url))).toBe(true);
-    }
+    // Modern WebKit and Chromium may recover via the bare module URL; older WebKit's ?retry= fallback is unit-tested in src/lib/lazyRoute.test.js.
     expect(tracked.posts).toEqual([]);
   });
 
