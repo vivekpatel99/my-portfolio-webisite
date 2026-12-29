@@ -447,18 +447,21 @@ describe("submitLead", () => {
   });
 
   it("removes expired rate-limit keys without deleting active keys or submitted leads", async () => {
-    vi.useFakeTimers();
+    const submittedAt = freezeClock().getTime();
     const t = createTestContext();
-    const cutoff = Date.now() - 10 * 60 * 1000;
+    // Convex advances transaction timestamps even when the test clock is frozen.
+    const purgeAt = submittedAt + 1_000;
+    const cutoff = purgeAt - 10 * 60 * 1000;
     await t.run(async (ctx) => {
       for (const createdAt of [cutoff - 1, cutoff, cutoff + 1]) {
         await ctx.db.insert("contactRateLimits", { clientKey: "fixture", createdAt });
       }
     });
     await t.mutation(api.leads.submitLead, makeLeadInput());
+    vi.setSystemTime(purgeAt);
     await t.mutation(internal.leads.purgeExpiredContactRateLimits, {});
     const limits = await t.run((ctx) => ctx.db.query("contactRateLimits").collect());
-    expect(limits.map((row) => row.createdAt)).toEqual([cutoff + 1, Date.now()]);
+    expect(limits.map((row) => row.createdAt)).toEqual([cutoff + 1, submittedAt]);
     expect(await listLeads(t)).toHaveLength(1);
   });
 

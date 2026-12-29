@@ -25,18 +25,9 @@ const SUBMIT_FAILURE_MESSAGES = [
   CLIENT_RATE_LIMIT_ERROR,
 ];
 const SELECTED_BUDGET = '€5k-€10k';
-const closingContexts = new WeakSet();
 
 async function installLocalGuardsAndTransport(context, transport) {
-  await context.route('**/*', async (route) => {
-    try {
-      await guardLocalNavigation(route);
-    } catch (error) {
-      if (closingContexts.has(context) && error instanceof Error
-        && error.message === 'route.fulfill: Fetch response has been disposed') return;
-      throw error;
-    }
-  });
+  await context.route('**/*', guardLocalNavigation);
   await context.routeWebSocket('**/*', (webSocket) => {
     const url = new URL(webSocket.url());
     if (url.protocol === 'wss:' && url.hostname === CONVEX_MOCK_HOSTS.contactLifecycle) {
@@ -281,7 +272,10 @@ test('a newer unsent inquiry stays intact when Back reaches an earlier completed
 });
 
 test.afterEach(async ({ context }) => {
-  closingContexts.add(context);
+  // Keep the guard installed until all pages close, then drain pending route.fetch calls
+  // before Playwright disposes the context's request client.
+  for (const page of context.pages()) await page.close();
+  await context.unrouteAll({ behavior: 'wait' });
   await context.close();
 });
 
@@ -450,7 +444,7 @@ for (const { scenario, name, email, title, description } of [
     await page.getByLabel('Full Name *').fill(name);
     await page.getByLabel('Email Address *').fill(email);
     await page.getByRole('button', { name: 'Send project request', exact: true }).click();
-    const toast = page.getByRole('status').filter({ has: page.getByText(title, { exact: true }) });
+    const toast = notificationItems(page).filter({ has: page.getByText(title, { exact: true }) });
     await expect(toast).toBeVisible();
     await expect(toast.getByText(description, { exact: true })).toBeVisible();
     await expect(page.getByLabel('Full Name *')).toBeFocused();
@@ -846,7 +840,7 @@ test('switching Contact to German preserves a pending draft, query, and budget t
 
   transport.releasePending('failure', GLOBAL_RATE_LIMIT_ERROR);
   const failure = 'Die Website erhält derzeit zu viele Anfragen. Bitte warten Sie einige Minuten und versuchen Sie es erneut.';
-  const failureToast = page.getByRole('region', { name: 'Benachrichtigungen (F8)' }).getByRole('status');
+  const failureToast = notificationItems(page, 'Benachrichtigungen (F8)');
   await expect(failureToast.getByText(failure, { exact: true })).toBeVisible();
   await expect(failureToast.getByRole('button', { name: 'Benachrichtigung schließen' })).toHaveCount(1);
   await expect(form.locator('#contact-submit-error')).toContainText(failure);
@@ -891,10 +885,13 @@ test('later Contact visits retain a completed receipt without repeating outcome 
   expect(transport.state.mutations).toHaveLength(1);
 });
 
+function notificationItems(page, name = 'Notifications (F8)') {
+  // Radix uses role="status" for its off-screen announcer and a list for visible toasts.
+  return page.getByRole('region', { name }).getByRole('listitem');
+}
+
 function failureToastLocator(page) {
-  // Radix also copies the description to an off-screen live announcer.
-  // The visible toast contains a distinct title element; the announcer does not.
-  return page.getByRole('region', { name: 'Notifications (F8)' }).getByRole('status').filter({
+  return notificationItems(page).filter({
     has: page.getByText('Submission Failed', { exact: true }),
   });
 }
@@ -1041,7 +1038,7 @@ test('a valid send after invalid submission dismisses the stale validation toast
 
   const form = page.locator('form[data-sensitive-telemetry]');
   const receipt = form.getByRole('status', { name: 'Request received' });
-  const validationToast = page.getByRole('status').filter({
+  const validationToast = notificationItems(page).filter({
     has: page.getByText('Uh oh! Missing fields.', { exact: true }),
   });
 
