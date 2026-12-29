@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "edge-runtime",
-    exclude: [...configDefaults.exclude, "playwright-output/**", "tests/qa/**", "plugins/pstack/**"],
+    exclude: [...configDefaults.exclude, "playwright-output/**", "tests/qa/**"],
     server: { deps: { inline: ["convex-test"] } },
   },
   resolve: {
