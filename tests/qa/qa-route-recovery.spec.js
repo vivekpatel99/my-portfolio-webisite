@@ -1,3 +1,4 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 
 const HEADING = "This page didn't load";
@@ -48,9 +49,7 @@ async function expectContactPage(page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
 });
 
 test.describe('route chunk recovery', () => {

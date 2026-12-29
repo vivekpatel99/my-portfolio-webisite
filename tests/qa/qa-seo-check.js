@@ -6,6 +6,7 @@ import he from 'he';
 import { alternatePaths, localeFromPath } from '../../src/lib/localizedRoutes.js';
 import { SITE_URL, absoluteUrl, defaultSeo, normalizeSitePath, routeSeo } from '../../src/lib/seoConfig.js';
 import { resolveLoopbackRedirectUrl, resolveQaTargets } from './qa-local-only.js';
+import { auditSeoLocation, getMeta, LEFTOVER_BASE } from './qa-seo-location-audit.js';
 import { HOURLY_RATE_LABEL } from '../../src/config/pricing.js';
 import { replacePricingTokens } from '../../plugins/vite-plugin-pricing-html.js';
 
@@ -66,18 +67,6 @@ function fetchLocalHead(url) {
   }
 
   return '';
-}
-
-export function getMeta(head, name) {
-  const patterns = [
-    new RegExp(`<meta[^>]+name=["']${name}["'][^>]+content=(["'])([\\s\\S]*?)\\1`, 'i'),
-    new RegExp(`<meta[^>]+property=["']${name}["'][^>]+content=(["'])([\\s\\S]*?)\\1`, 'i'),
-  ];
-  for (const p of patterns) {
-    const m = head.match(p);
-    if (m) return he.decode(m[2], { isAttributeValue: true });
-  }
-  return null;
 }
 
 function getCanonical(head) {
@@ -166,7 +155,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       if (!description) {
         findings.push({ env, route, issue: 'Missing meta description', severity: 'P1' });
       } else if (env !== 'prod' && pathSuffix === '/') {
-        if (!description.includes('Linz') || !description.includes('Austria') || /based\s+in\s+europe/i.test(description)) {
+        if (!description.includes('Linz') || !description.includes('Austria') || LEFTOVER_BASE.test(description)) {
           findings.push({
             env,
             route,
@@ -259,14 +248,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   }
 
   const leftoverRate = /\$\d+(?:\.\d+)?\/hour/;
-  const leftoverBase = /based\s*-?\s*in\s+europe/i;
-  const inventedCity =
-    /Vienna|Wien|Berlin|Munich|München|Zurich|Graz|Salzburg|Innsbruck|Wels|Leonding|Prague|Praha|Budapest|Linz an der Donau|Oberösterreich|Upper Austria/;
-  const keywordTokens = (keywords) => keywords.split(',').map((token) => token.trim());
-  const pin = (issue, ref, ok) => {
-    if (!ok) findings.push({ issue, severity: 'P1', ref });
-  };
-
   const serviceOffersSource = readFileSync(path.join(process.cwd(), 'src/data/serviceOffers.js'), 'utf8');
   if (/export const HOURLY_/.test(serviceOffersSource)) {
     findings.push({
@@ -286,155 +267,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     }
   }
 
-  for (const [ref, source] of [['index.html', indexHtml], ['src/lib/seoConfig.js', seoConfig], ['src/components/Hero.jsx', hero]]) {
-    if (!source.includes('Linz') || !source.includes('Austria')) {
-      findings.push({
-        issue: `${ref} missing Linz, Austria`,
-        severity: 'P1',
-        ref,
-      });
-    }
-    if (leftoverBase.test(source) || source.includes('Engineer in Europe') || source.includes('Freelance AI Engineer in Europe')) {
-      findings.push({
-        issue: `${ref} still contains Europe-only base copy`,
-        severity: 'P1',
-        ref,
-      });
-    }
-  }
-
-  pin(
-    'Hero.jsx must keep Linz, Austria once in the invoice location field',
-    'src/components/Hero.jsx',
-    /fieldBoxProps\('location',[\s\S]*?Linz, Austria/.test(hero)
-      && (hero.match(/Linz, Austria/g) ?? []).length === 1,
-  );
-  pin(
-    'defaultSeo.description is not the locked Linz sentence',
-    'src/lib/seoConfig.js',
-    defaultSeo.description ===
-      `Hire Vivek Patel - Freelance AI & Computer Vision Engineer based in Linz, Austria, serving clients worldwide. Document extraction, n8n automation, and computer vision for invoices, website data, and video. Top Rated Plus on Upwork. ${HOURLY_RATE_LABEL}.`,
-  );
-  pin(
-    'contact SEO description is not the locked Linz sentence',
-    'src/lib/seoConfig.js',
-    routeSeo['/contact'].description ===
-      `Hire Vivek Patel for your AI project. Freelance Computer Vision, Web Scraping & n8n Automation expert based in Linz, Austria, serving clients worldwide. Discuss your workflow and request a project estimate. ${HOURLY_RATE_LABEL}.`,
-  );
-
-  const homeTokens = keywordTokens(defaultSeo.keywords);
-  const contactTokens = keywordTokens(routeSeo['/contact'].keywords);
-  pin('home keywords missing AI Engineer Linz Austria', 'src/lib/seoConfig.js', homeTokens.includes('AI Engineer Linz Austria'));
-  pin('home keywords missing Python Developer Worldwide', 'src/lib/seoConfig.js', homeTokens.includes('Python Developer Worldwide'));
-  pin('home keywords still contain AI Engineer Europe', 'src/lib/seoConfig.js', !homeTokens.includes('AI Engineer Europe'));
-  pin(
-    'contact keywords missing Hire AI Engineer Linz Austria',
-    'src/lib/seoConfig.js',
-    contactTokens.includes('Hire AI Engineer Linz Austria'),
-  );
-  pin(
-    'contact keywords still contain Hire AI Engineer Europe',
-    'src/lib/seoConfig.js',
-    !contactTokens.includes('Hire AI Engineer Europe'),
-  );
-
-  let jsonLd = [];
-  try {
-    jsonLd = [...indexHtml.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)].map((match) =>
-      JSON.parse(match[1]),
-    );
-  } catch (error) {
-    findings.push({
-      issue: `index.html JSON-LD failed to parse: ${error instanceof Error ? error.message : error}`,
-      severity: 'P1',
-      ref: 'index.html',
-    });
-  }
-
-  const person = jsonLd.find((node) => node['@type'] === 'Person');
-  const service = jsonLd.find((node) => node['@type'] === 'ProfessionalService');
-  const workLocation = person?.workLocation;
-  const areaServed = service?.areaServed;
-  pin('Person workLocation.name is not Linz, Austria', 'index.html', workLocation?.name === 'Linz, Austria');
-  pin(
-    'ProfessionalService areaServed.name is not Worldwide',
-    'index.html',
-    areaServed?.name === 'Worldwide',
-  );
-  pin('workLocation and areaServed must stay different Place names', 'index.html', workLocation?.name !== areaServed?.name);
-  pin('areaServed must be a Place object, not an array', 'index.html', Boolean(areaServed) && !Array.isArray(areaServed));
-  pin('Person name must stay Vivek Patel', 'index.html', person?.name === 'Vivek Patel');
-  pin(`parsed ProfessionalService priceRange is not ${HOURLY_RATE_LABEL}`, 'index.html', service?.priceRange === HOURLY_RATE_LABEL);
-  pin('JSON-LD Place name must not be Europe-only', 'index.html', workLocation?.name !== 'Europe' && areaServed?.name !== 'Europe');
-
-  if (/streetAddress|PostalAddress|postalCode|addressLocality|addressCountry|postOfficeBoxNumber|"geo"|latitude|longitude|"address"\s*:/.test(indexHtml)) {
-    findings.push({
-      issue: 'index.html JSON-LD must not include streetAddress, PostalAddress, or address',
-      severity: 'P1',
-      ref: 'index.html',
-    });
-  }
-
-  const legal = readFileSync(path.join(process.cwd(), 'src/pages/Legal.jsx'), 'utf8')
-    + readFileSync(path.join(process.cwd(), 'src/components/PrivacyPolicyContent.jsx'), 'utf8')
-    + readFileSync(path.join(process.cwd(), 'src/data/policyCopy.js'), 'utf8');
-  const footer = readFileSync(path.join(process.cwd(), 'src/components/Footer.jsx'), 'utf8');
-  const contact = readFileSync(path.join(process.cwd(), 'src/pages/Contact.jsx'), 'utf8')
-    + readFileSync(path.join(process.cwd(), 'src/lib/contactCopy.js'), 'utf8');
-  const dataPolicy = readFileSync(path.join(process.cwd(), 'src/pages/DataPolicy.jsx'), 'utf8')
-    + readFileSync(path.join(process.cwd(), 'src/components/CookiePolicyContent.jsx'), 'utf8');
-  pin(
-    'Legal.jsx missing EEA GDPR sentences',
-    'src/pages/Legal.jsx',
-    legal.includes('European Economic Area (EEA)') && legal.includes('General Data Protection Regulation (GDPR)'),
-  );
-  pin('Legal.jsx must not name Linz or Austria', 'src/pages/Legal.jsx', !/Linz|Austria|Based in/.test(legal));
-  pin(
-    'Footer.jsx must not invent an office location',
-    'src/components/Footer.jsx',
-    !/Linz|Austria|Europe|Headquarters|Based in|Hauptplatz|PostalAddress/.test(footer),
-  );
-  pin(
-    'Contact.jsx body must not name a city',
-    'src/pages/Contact.jsx',
-    !/Linz|Austria|Europe|Based in/.test(contact) && contact.includes('within 24 hours'),
-  );
-  pin('DataPolicy.jsx must stay city-free', 'src/pages/DataPolicy.jsx', !/Linz|Austria|Europe/.test(dataPolicy));
-
-  for (const [ref, source] of [
-    ['src/components/Hero.jsx', hero],
-    ['src/lib/seoConfig.js', seoConfig],
-    ['index.html', indexHtml],
-    ['src/components/Footer.jsx', footer],
-    ['src/pages/Contact.jsx', contact],
-  ]) {
-    if (inventedCity.test(source)) {
-      findings.push({
-        issue: `${ref} invents a second city`,
-        severity: 'P1',
-        ref,
-      });
-    }
-  }
-
-  const distHomePath = path.join(process.cwd(), 'dist/index.html');
-  if (existsSync(distHomePath)) {
-    const distHome = readFileSync(distHomePath, 'utf8');
-    const distContact = readFileSync(path.join(process.cwd(), 'dist/contact/index.html'), 'utf8');
-    const distLegal = readFileSync(path.join(process.cwd(), 'dist/legal/index.html'), 'utf8');
-    pin(
-      'dist home description missing Linz serving clients worldwide',
-      'dist/index.html',
-      getMeta(distHome, 'description')?.includes('based in Linz, Austria, serving clients worldwide'),
-    );
-    pin(
-      'dist contact description missing Linz serving clients worldwide',
-      'dist/contact/index.html',
-      getMeta(distContact, 'description')?.includes('based in Linz, Austria, serving clients worldwide')
-        && !leftoverBase.test(getMeta(distContact, 'description') ?? ''),
-    );
-    pin('dist legal description must stay GDPR-only', 'dist/legal/index.html', !getMeta(distLegal, 'description')?.includes('Linz'));
-  }
+  findings.push(...auditSeoLocation({ includeDist: existsSync(path.join(process.cwd(), 'dist/index.html')) }));
 
   console.log(JSON.stringify(findings, null, 2));
 

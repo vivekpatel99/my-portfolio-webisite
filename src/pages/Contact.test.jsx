@@ -3,6 +3,7 @@
  */
 import React from "react";
 import { renderWithMotion as render } from '@/test/renderWithMotion';
+import { unloadIsPrevented } from '@/test/unloadIsPrevented';
 import { act, fireEvent, renderHook, screen, waitFor, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +13,7 @@ import Contact from "./Contact";
 import ScrollToTop from '@/components/ScrollToTop';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { useContactDraft } from '@/lib/useContactDraft';
+import { SUBMIT_FAILURE_FALLBACK } from '@/lib/contactCopy';
 import { BUDGET_LABELS } from "@/lib/budgetOptions";
 import { socialLinks } from '@/config/links';
 import { CONTACT_LEAD_VALIDATION_ERROR } from "../../convex/lib/leadValidation";
@@ -35,12 +37,6 @@ beforeEach(() => {
   draft.unmount();
 });
 
-function unloadIsPrevented() {
-  const event = new Event('beforeunload', { cancelable: true });
-  window.dispatchEvent(event);
-  return event.defaultPrevented;
-}
-
 const CONTACT_CLIENT_TOKEN = "11111111-1111-4111-8111-111111111111";
 const GLOBAL_RATE_LIMIT_ERROR =
   "The site is receiving too many requests. Please wait a few minutes and try again.";
@@ -48,8 +44,6 @@ const CLIENT_RATE_LIMIT_ERROR =
   "Too many requests from this device. Please wait a few minutes and try again.";
 const EMAIL_RATE_LIMIT_ERROR =
   "This email already sent several messages recently. Please wait before submitting again.";
-const SAFE_SUBMIT_FAILURE =
-  "We couldn't send your request. Please try again, or use the email address on this page.";
 const DIAGNOSTIC_MESSAGE =
   "[CONVEX M(leads:submitLead)] [Request ID: synthetic-audit] Server Error\n    at syntheticStack (fixture.js:1:1)\n  Called by client";
 
@@ -1089,7 +1083,7 @@ describe('#230: contact outcome focus and receipt', () => {
     });
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({
       title: 'Submission Failed',
-      description: SAFE_SUBMIT_FAILURE,
+      description: SUBMIT_FAILURE_FALLBACK,
       variant: 'destructive',
     }));
     expectNoDiagnostics();
@@ -1286,7 +1280,7 @@ describe("Contact form submission failures (#231)", () => {
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Submission Failed",
-      description: SAFE_SUBMIT_FAILURE,
+      description: SUBMIT_FAILURE_FALLBACK,
       variant: "destructive",
     })));
     expectNoDiagnostics();
@@ -1327,7 +1321,7 @@ describe("Contact form submission failures (#231)", () => {
     fireEvent.submit(form);
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith(
-      expect.objectContaining({ description: SAFE_SUBMIT_FAILURE }),
+      expect.objectContaining({ description: SUBMIT_FAILURE_FALLBACK }),
     ));
     const submit = screen.getByRole("button", { name: "Send project request" });
     await waitFor(() => expect(submit.disabled).toBe(false));
@@ -1365,7 +1359,7 @@ describe("Contact form submission failures (#231)", () => {
 
     rejectSubmit(errorWithMessage(DIAGNOSTIC_MESSAGE));
     await waitFor(() => expect(toast).toHaveBeenCalledWith(
-      expect.objectContaining({ description: SAFE_SUBMIT_FAILURE }),
+      expect.objectContaining({ description: SUBMIT_FAILURE_FALLBACK }),
     ));
     expect(mockSubmitLead).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Send project request" })));

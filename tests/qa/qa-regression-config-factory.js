@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CONVEX_MOCK_HOSTS } from './qa-convex-transport-mock.js';
 import { assertLoopbackPreviewUrl } from './qa-local-only.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -108,7 +109,7 @@ export const regressionSuites = {
     timeout: 60_000,
     expectTimeout: 10_000,
     jsonReport: 'results.json',
-    webServerEnv: 'VITE_CONVEX_URL=https://qa-navigation.convex.cloud VITE_SENTRY_DSN= VITE_GA_TRACKING_ID= ',
+    webServerEnv: `VITE_CONVEX_URL=https://${CONVEX_MOCK_HOSTS.navigation} VITE_SENTRY_DSN= VITE_GA_TRACKING_ID= `,
     // Mobile-width desktop browsers retain real mouse modifier/middle-click input.
     projects: matrix([[1440, 900], [390, 844]], ({ browserName }) => desktopDevice(browserName)),
   },

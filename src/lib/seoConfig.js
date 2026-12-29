@@ -2,8 +2,9 @@ import { caseStudySlugs, getCaseStudyBySlug } from '../data/caseStudies.js';
 import { getServiceOfferById, serviceOffers, serviceRouteForId } from '../data/serviceOffers.js';
 import { HOURLY_RATE_EUR, HOURLY_RATE_LABEL } from '../config/pricing.js';
 import { translatedRoutePairs } from './localizedRoutes.js';
+import { SITE_URL } from './siteOrigin.js';
 
-export const SITE_URL = 'https://www.vivekapatel.com';
+export { SITE_URL };
 export const SITE_NAME = 'Vivek Patel';
 export const DEFAULT_OG_IMAGE_PATH = '/og-image.png';
 

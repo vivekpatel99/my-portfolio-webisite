@@ -1,5 +1,15 @@
 // In-memory Convex WebSocket transport shared by QA specs that submit the
 // contact form. It never connects to a real deployment.
+
+// One synthetic deployment per suite. A suite's mock answers only its own host,
+// so a socket opened by another suite's build is never accepted by mistake.
+export const CONVEX_MOCK_HOSTS = {
+  contactLifecycle: 'qa-contact-lifecycle.convex.cloud',
+  motion: 'qa-motion.convex.cloud',
+  navigation: 'qa-navigation.convex.cloud',
+  mutationDetection: 'qa-mutation-detection.convex.cloud',
+};
+
 // Diagnostic-looking failure text; the UI must never show it verbatim.
 export const SYNTHETIC_FAILURE = '[Request ID: synthetic-audit] Server Error\n    at syntheticStack (fixture.js:1:1)';
 

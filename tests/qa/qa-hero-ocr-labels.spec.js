@@ -1,3 +1,5 @@
+import { advancePair, readHeroOcrGeometry } from './qa-hero-ocr.js';
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 
 const expectedLabels = [
@@ -15,16 +17,13 @@ const selections = [
   ['rate', 'location'],
 ];
 
-async function advancePair(page, hero, delay = 2000) {
-  await page.clock.runFor(delay);
-  await expect(hero).toHaveAttribute('data-hero-highlight-phase', 'leaving');
-  await expect.poll(() => hero.locator('.invoice-field-corners > .hero-field-label').evaluateAll((labels) =>
-    labels.map((label) => Number(getComputedStyle(label).opacity))), { intervals: [20] }).toEqual([0, 0]);
-  await page.clock.runFor(100);
-  await expect(hero).toHaveAttribute('data-hero-highlight-phase', 'entering');
-  await page.clock.runFor(100);
-  await expect(hero).toHaveAttribute('data-hero-highlight-phase', 'steady');
-}
+const annotationState = (page) => page.locator('[data-hero-field]').evaluateAll((fields) => fields.map((field) => ({
+  id: field.dataset.heroField,
+  selected: field.classList.contains('invoice-field-corners'),
+  labelOpacity: Number(getComputedStyle(field.querySelector('.hero-field-label')).opacity),
+  cornerOpacity: Number(getComputedStyle(field, '::before').opacity),
+  valueOpacity: Number(getComputedStyle(field.querySelector('.hero-field-value')).opacity),
+})));
 
 const viewports = [
   { width: 1440, height: 900 },
@@ -60,37 +59,21 @@ for (const { width, height } of viewports) {
           .toHaveCSS('opacity', selected.includes(field) ? '1' : '0');
       }
 
-      const measurements = await invoice.locator('[data-hero-field]').evaluateAll((fields) => fields.map((field) => {
-        const bounds = field.getBoundingClientRect();
-        const label = field.querySelector('.hero-field-label').getBoundingClientRect();
-        const value = field.querySelector('.hero-field-value').getBoundingClientRect();
-        return {
-          id: field.dataset.heroField,
-          leftClearance: label.left - bounds.left,
-          rightClearance: bounds.right - label.right,
-          labelCenter: label.top + label.height / 2 - bounds.top,
-          cornerTop: parseFloat(getComputedStyle(field, '::before').top),
-          valueGap: value.top - label.bottom,
-          valueLeft: value.left - bounds.left,
-          valueRight: bounds.right - value.right,
-          columnLeft: bounds.left - field.parentElement.getBoundingClientRect().left,
-          columnRight: field.parentElement.getBoundingClientRect().right - bounds.right,
-          highlighted: field.classList.contains('invoice-field-corners'),
-          labelOpacity: Number(getComputedStyle(field.querySelector('.hero-field-label')).opacity),
-        };
-      }));
-
+      const measurements = await readHeroOcrGeometry(invoice);
+      const annotations = await annotationState(page);
       expect(measurements).toHaveLength(6);
-      expect(measurements.filter((field) => field.highlighted).map((field) => field.id).sort()).toEqual([...selected].sort());
+      expect(annotations.filter((field) => field.selected).map((field) => field.id).sort()).toEqual([...selected].sort());
       for (const field of measurements) {
-        expect(field.leftClearance, `${field.id} left stroke clearance`).toBeCloseTo(17, 1);
-        expect(field.rightClearance, `${field.id} right stroke clearance`).toBeGreaterThanOrEqual(16.9);
+        expect(field.labelLeft, `${field.id} left stroke clearance`).toBeCloseTo(17, 1);
+        expect(field.labelRight, `${field.id} right stroke clearance`).toBeGreaterThanOrEqual(16.9);
         expect(field.valueGap, `${field.id} value stays below label`).toBeGreaterThanOrEqual(1.9);
         expect(field.valueLeft, `${field.id} value inside left frame`).toBeGreaterThanOrEqual(6.9);
         expect(field.valueRight, `${field.id} value inside right frame`).toBeGreaterThanOrEqual(6.9);
         expect(field.columnLeft, `${field.id} stays in its column`).toBeGreaterThanOrEqual(-0.1);
         expect(field.columnRight, `${field.id} stays in its column`).toBeGreaterThanOrEqual(-0.1);
-        if (field.highlighted) expect(field.labelCenter).toBeCloseTo(field.cornerTop, 1);
+        if (selected.includes(field.id)) expect(field.labelCenter).toBeCloseTo(field.cornerTop, 1);
+      }
+      for (const field of annotations) {
         expect(field.labelOpacity, `${field.id} annotation visibility`).toBe(selected.includes(field.id) ? 1 : 0);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -119,14 +102,6 @@ for (const { width, height } of viewports) {
   }
 }
 
-const annotationState = (page) => page.locator('[data-hero-field]').evaluateAll((fields) => fields.map((field) => ({
-  id: field.dataset.heroField,
-  selected: field.classList.contains('invoice-field-corners'),
-  labelOpacity: Number(getComputedStyle(field.querySelector('.hero-field-label')).opacity),
-  cornerOpacity: Number(getComputedStyle(field, '::before').opacity),
-  valueOpacity: Number(getComputedStyle(field.querySelector('.hero-field-value')).opacity),
-})));
-
 const fieldBounds = (page) => page.locator('[data-hero-field], section[data-hero-highlight-index] a, section[data-hero-highlight-index] button')
   .evaluateAll((elements) => elements.map((element) => {
     const { x, y, width, height } = element.getBoundingClientRect();
@@ -136,7 +111,7 @@ const fieldBounds = (page) => page.locator('[data-hero-field], section[data-hero
 test.describe('animated OCR experiment', () => {
   test('normal motion completes the three-pair cycle with synchronized annotations and stationary values', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.addInitScript(() => localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false })));
+    await seedConsent(page);
     await page.goto('/');
     const hero = page.locator('section[data-hero-highlight-index]');
     await expect(hero).toHaveAttribute('data-hero-highlight-index', '0');

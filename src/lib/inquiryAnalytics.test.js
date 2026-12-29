@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { COOKIE_CONSENT_KEY } from './consent.js';
+import { SITE_URL } from './siteOrigin.js';
 
 let analytics;
 let consent;
@@ -37,7 +39,7 @@ it.each([
   ['', 'https://www.linkedin.com/in/PRIVATE_QUERY', 'linkedin'],
   ['', 'https://github.com/PRIVATE_QUERY', 'github'],
   ['', 'https://google.com.evil.invalid/PRIVATE_QUERY', 'other_referral'],
-  ['', 'https://www.vivekapatel.com/project/public/', 'direct'],
+  ['', `${SITE_URL}/project/public/`, 'direct'],
   ['', '', 'direct'],
 ])('bounds attribution for %s / %s', (search, referrer, expected) => {
   expect(analytics.normalizeInquirySource(search, referrer)).toBe(expected);
@@ -86,7 +88,7 @@ it.each([false, true])('withdrawal blocks completion even after regrant=%s', reg
   expect(send).not.toHaveBeenCalled();
 });
 
-it.each([null, 'cookie_consent_preferences'])('cross-tab removal or withdrawal invalidates pending measurement (%s)', key => {
+it.each([null, COOKIE_CONSENT_KEY])('cross-tab removal or withdrawal invalidates pending measurement (%s)', key => {
   const measurement = analytics.beginInquiryMeasurement(null);
   window.dispatchEvent(new StorageEvent('storage', { key, newValue: null }));
   analytics.completeInquiryMeasurement(measurement);
@@ -105,8 +107,8 @@ it('cross-tab withdrawal overrides an earlier unpersisted acceptance for new sub
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Blocked synthetic write', 'QuotaExceededError'); });
   consent.saveCookieConsentPreferences({ analytics: true });
   const rejected = JSON.stringify({ analytics: false, necessary: true });
-  persist.call(localStorage, 'cookie_consent_preferences', rejected);
-  window.dispatchEvent(new StorageEvent('storage', { key: 'cookie_consent_preferences', newValue: rejected }));
+  persist.call(localStorage, COOKIE_CONSENT_KEY, rejected);
+  window.dispatchEvent(new StorageEvent('storage', { key: COOKIE_CONSENT_KEY, newValue: rejected }));
   expect(analytics.beginInquiryMeasurement(null)).toBeNull();
   expect(send).not.toHaveBeenCalled();
 });

@@ -2,20 +2,37 @@ import { collectGalleryImages } from '../../src/components/CaseStudyGallery.js';
 import { caseStudyDisplaySrc, galleryThumbnailSrc } from '../../src/lib/caseStudyThumbnails.js';
 import { expect, test } from './qa-test.js';
 import { caseStudies, featuredCaseStudies } from '../../src/data/caseStudies.js';
+import { localeFromPath } from '../../src/lib/localizedRoutes.js';
+import { routeSeo } from '../../src/lib/seoConfig.js';
 import { containsCaseStudyCopyLeak } from '../case-study-copy.js';
 
-const routes = [
-  { path: '/', heading: /Computer Vision & AI Engineer/i },
-  { path: '/contact', heading: /Request a Project Estimate/i },
-  { path: '/legal', heading: 'Privacy Policy' },
-  { path: '/data-policy', heading: 'Cookie Policy' },
-  { path: '/case-studies', heading: /Selected Case Studies/i },
-  ...caseStudies.map((caseStudy) => ({ path: `/project/${caseStudy.slug}`, heading: caseStudy.title })),
-];
+// Headings stay explicit, so an SEO title change cannot redefine what a page must show.
+const routeHeadings = {
+  '/': /Computer Vision & AI Engineer/i,
+  '/contact': /Request a Project Estimate/i,
+  '/legal': 'Privacy Policy',
+  '/data-policy': 'Cookie Policy',
+  '/case-studies': /Selected Case Studies/i,
+  '/services/data-extraction-automation-sprint': /Data Extraction Automation Sprint/i,
+  '/services/computer-vision-production-optimization': /Computer Vision Model Development/i,
+  '/services/ai-workflow-buildout': /AI Workflow Buildout/i,
+  '/de': 'Ingenieur für Computer Vision und KI',
+  '/de/contact': /Kosten für Ihr Projekt schätzen lassen/i,
+  '/de/legal': 'Datenschutzerklärung',
+  '/de/data-policy': 'Cookie-Richtlinie',
+  '/de/case-studies': /Ausgewählte Fallstudien/i,
+  '/de/services/data-extraction-automation-sprint': /Sprint für automatisierte Datenextraktion/i,
+  '/de/services/computer-vision-production-optimization': /Modellentwicklung für Computer Vision/i,
+  '/de/services/ai-workflow-buildout': /Entwicklung von KI-Workflows/i,
+  ...Object.fromEntries(caseStudies.map(({ slug, title }) => [`/project/${slug}`, title])),
+};
 
 test.describe('Route rendering', () => {
-  for (const { path, heading } of routes) {
-    test(`renders ${path}`, async ({ page }) => {
+  for (const path of Object.keys(routeSeo)) {
+    test(`renders ${path}`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name.startsWith('prod-') && localeFromPath(path) === 'de', 'German routes are not released to production yet.');
+      const heading = routeHeadings[path];
+      expect(heading, `${path} needs an expected heading`).toBeDefined();
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(path);

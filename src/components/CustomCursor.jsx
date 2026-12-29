@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import { m, useMotionValue, useSpring } from 'framer-motion';
+import { useMediaQuery, useReducedMotionPreference } from '@/lib/useReducedMotionPreference';
 
 const cursorSpring = { stiffness: 500, damping: 28 };
 
@@ -8,7 +9,9 @@ const ownCursorClass = (node) => {
 };
 
 const CustomCursor = () => {
-  const [enabled, setEnabled] = useState(false);
+  const hasFinePointer = useMediaQuery('(pointer: fine)');
+  const reduceMotion = useReducedMotionPreference();
+  const enabled = hasFinePointer && !reduceMotion;
   const cursorNode = useRef(null);
   const pointerReady = useRef(false);
   const x = useMotionValue(0);
@@ -19,49 +22,6 @@ const CustomCursor = () => {
   const setCursorNode = useCallback((node) => {
     cursorNode.current = node;
     if (!node) ownCursorClass(null);
-  }, []);
-
-  useEffect(() => {
-    const pointerQuery = window.matchMedia('(pointer: fine)');
-    const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const syncCursorAvailability = () => {
-      const available = pointerQuery.matches && !reducedMotionQuery.matches;
-
-      if (!available) {
-        pointerReady.current = false;
-        if (cursorNode.current) cursorNode.current.style.visibility = 'hidden';
-        ownCursorClass(null);
-      }
-
-      setEnabled(available);
-    };
-
-    const addListener = (query) => {
-      if (typeof query.addEventListener === 'function') {
-        query.addEventListener('change', syncCursorAvailability);
-        return;
-      }
-      query.addListener(syncCursorAvailability);
-    };
-
-    const removeListener = (query) => {
-      if (typeof query.removeEventListener === 'function') {
-        query.removeEventListener('change', syncCursorAvailability);
-        return;
-      }
-      query.removeListener(syncCursorAvailability);
-    };
-
-    syncCursorAvailability();
-    addListener(pointerQuery);
-    addListener(reducedMotionQuery);
-
-    return () => {
-      removeListener(pointerQuery);
-      removeListener(reducedMotionQuery);
-      pointerReady.current = false;
-      ownCursorClass(null);
-    };
   }, []);
 
   // Listen before paint so the first movement after the dot mounts cannot be lost.
@@ -88,7 +48,12 @@ const CustomCursor = () => {
     };
 
     window.addEventListener('mousemove', handleMouseMove);
-    return () => window.removeEventListener('mousemove', handleMouseMove);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      // The next dot stays hidden, with the native cursor shown, until the pointer moves again.
+      pointerReady.current = false;
+      ownCursorClass(null);
+    };
   }, [enabled, springX, springY, x, y]);
 
   if (!enabled) {

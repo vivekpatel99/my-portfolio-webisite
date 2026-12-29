@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { COOKIE_CONSENT_KEY } from './consent.js';
 
-const KEY = 'cookie_consent_preferences';
 const originalDescriptor = Object.getOwnPropertyDescriptor(window, 'localStorage');
 
 let storage;
@@ -51,10 +51,14 @@ afterEach(() => {
   }
 });
 
+it('keeps the storage key that existing visitors already have', () => {
+  expect(COOKIE_CONSENT_KEY).toBe('cookie_consent_preferences');
+});
+
 describe('saveCookieConsentPreferences', () => {
   it('persists normalized preferences when storage works', () => {
     expect(consent.saveCookieConsentPreferences({ analytics: true })).toEqual({ necessary: true, analytics: true });
-    expect(JSON.parse(storage.get(KEY))).toEqual({ necessary: true, analytics: true });
+    expect(JSON.parse(storage.get(COOKIE_CONSENT_KEY))).toEqual({ necessary: true, analytics: true });
     expect(consent.readAnalyticsConsent()).toBe(true);
   });
 
@@ -64,7 +68,7 @@ describe('saveCookieConsentPreferences', () => {
     expect(() => consent.saveCookieConsentPreferences({ analytics: false })).not.toThrow();
     expect(consent.readCookieConsentPreferences()).toEqual({ necessary: true, analytics: false });
     expect(consent.readAnalyticsConsent()).toBe(false);
-    expect(storage.has(KEY)).toBe(false);
+    expect(storage.has(COOKIE_CONSENT_KEY)).toBe(false);
   });
 
   it('retains the choice when the localStorage getter throws', () => {
@@ -76,18 +80,18 @@ describe('saveCookieConsentPreferences', () => {
   });
 
   it('lets a failed rejection override a stale stored acceptance', () => {
-    storage.set(KEY, JSON.stringify({ necessary: true, analytics: true }));
+    storage.set(COOKIE_CONSENT_KEY, JSON.stringify({ necessary: true, analytics: true }));
     blockWrites();
 
     consent.saveCookieConsentPreferences({ analytics: false });
 
     expect(consent.readCookieConsentPreferences()).toEqual({ necessary: true, analytics: false });
     expect(consent.readAnalyticsConsent()).toBe(false);
-    expect(JSON.parse(storage.get(KEY)).analytics).toBe(true);
+    expect(JSON.parse(storage.get(COOKIE_CONSENT_KEY)).analytics).toBe(true);
   });
 
   it('lets a failed acceptance override a stale stored rejection', () => {
-    storage.set(KEY, JSON.stringify({ necessary: true, analytics: false }));
+    storage.set(COOKIE_CONSENT_KEY, JSON.stringify({ necessary: true, analytics: false }));
     blockWrites();
 
     consent.saveCookieConsentPreferences({ analytics: true });
@@ -124,8 +128,8 @@ describe('saveCookieConsentPreferences', () => {
     installStorage();
     consent.saveCookieConsentPreferences({ analytics: false });
 
-    expect(JSON.parse(storage.get(KEY))).toEqual({ necessary: true, analytics: false });
-    storage.set(KEY, JSON.stringify({ necessary: true, analytics: true }));
+    expect(JSON.parse(storage.get(COOKIE_CONSENT_KEY))).toEqual({ necessary: true, analytics: false });
+    storage.set(COOKIE_CONSENT_KEY, JSON.stringify({ necessary: true, analytics: true }));
     expect(consent.readAnalyticsConsent()).toBe(true);
   });
 });
@@ -133,7 +137,7 @@ describe('saveCookieConsentPreferences', () => {
 describe('readCookieConsentPreferences', () => {
   it('reflects storage written by another tab after a successful save', () => {
     consent.saveCookieConsentPreferences({ analytics: false });
-    storage.set(KEY, JSON.stringify({ necessary: true, analytics: true }));
+    storage.set(COOKIE_CONSENT_KEY, JSON.stringify({ necessary: true, analytics: true }));
 
     expect(consent.readAnalyticsConsent()).toBe(true);
   });
@@ -153,8 +157,8 @@ describe('cross-tab storage synchronization for unpersisted preferences', () => 
     expect(consent.readAnalyticsConsent()).toBe(true);
 
     const revoked = JSON.stringify({ necessary: true, analytics: false });
-    storage.set(KEY, revoked);
-    window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue: revoked }));
+    storage.set(COOKIE_CONSENT_KEY, revoked);
+    window.dispatchEvent(new StorageEvent('storage', { key: COOKIE_CONSENT_KEY, newValue: revoked }));
 
     expect(consent.readCookieConsentPreferences()).toEqual({ necessary: true, analytics: false });
     expect(consent.readAnalyticsConsent()).toBe(false);
@@ -185,8 +189,8 @@ describe('cross-tab storage synchronization for unpersisted preferences', () => 
       expect(consent.readAnalyticsConsent()).toBe(true);
 
       const revoked = JSON.stringify({ necessary: true, analytics: false });
-      storage.set(KEY, revoked);
-      window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue: revoked }));
+      storage.set(COOKIE_CONSENT_KEY, revoked);
+      window.dispatchEvent(new StorageEvent('storage', { key: COOKIE_CONSENT_KEY, newValue: revoked }));
 
       expect(observed).toEqual([false]);
     } finally {

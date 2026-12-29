@@ -1,3 +1,4 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 
 const controlsFor = (page) => [
@@ -40,9 +41,7 @@ async function expectBackgroundReleased(page) {
 test.beforeEach(async ({ page }, testInfo) => {
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))
     .toBe(testInfo.project.name.endsWith('-reduce'));
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
 });
 
 for (const [activation, clickOptions] of [

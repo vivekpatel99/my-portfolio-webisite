@@ -1,10 +1,10 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 import { socialLinks } from '../../src/config/links.js';
 
 test.skip(process.env.QA_LOCAL_ONLY !== '1', 'Static policy acceptance requires a loopback build preview.');
 
 const fallbackNotice = 'Cookie consent controls need JavaScript.';
-const consentKey = 'cookie_consent_preferences';
 const policies = [
   {
     path: '/legal/',
@@ -210,9 +210,7 @@ for (const policy of policies) {
   });
 
   test(`${policy.heading} preserves every static policy paragraph after the application mounts`, async ({ page }) => {
-    await page.addInitScript((key) => {
-      localStorage.setItem(key, JSON.stringify({ necessary: true, analytics: false }));
-    }, consentKey);
+    await seedConsent(page);
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
     await page.route(/\/assets\/index-[^/]+\.js(?:\?.*)?$/, async (route) => {
@@ -244,9 +242,7 @@ for (const policy of policies) {
 for (const width of [1440, 390, 320]) {
   test(`mounted policies reopen the existing consent banner and restore keyboard focus at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.addInitScript((key) => {
-      localStorage.setItem(key, JSON.stringify({ necessary: true, analytics: false }));
-    }, consentKey);
+    await seedConsent(page);
     for (const policy of policies) {
       await page.goto(policy.path);
       const footerTrigger = page.locator('footer').getByRole('button', { name: /manage consent/i });

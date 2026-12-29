@@ -2,10 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import { findTranslatedRoute } from '@/lib/localizedRoutes';
 import { focusNavigationTarget } from '@/lib/focusTarget';
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined'
-    && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+import { prefersReducedMotion } from '@/lib/useReducedMotionPreference';
 
 const ScrollToTop = () => {
   const { pathname, hash, key } = useLocation();

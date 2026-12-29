@@ -7,10 +7,7 @@ import { useLocale, localizedPath } from '@/lib/locale';
 import { findTranslatedRoute } from '@/lib/localizedRoutes';
 import { logos } from '@/config/links';
 import { focusNavigationTarget, isModifiedClick } from '@/lib/focusTarget';
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined'
-  && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+import { prefersReducedMotion } from '@/lib/useReducedMotionPreference';
 
 const Header = ({ staticNavigation = false }) => {
   const [isOpen, setIsOpen] = useState(false);

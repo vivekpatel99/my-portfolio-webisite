@@ -1,7 +1,6 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 import { routeSeo } from '../../src/lib/seoConfig.js';
-
-const consentKey = 'cookie_consent_preferences';
 
 for (const reducedMotion of ['no-preference', 'reduce']) {
   test.describe(reducedMotion, () => {
@@ -16,7 +15,7 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-      await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ necessary: true, analytics: false })), consentKey);
+      await seedConsent(page);
       for (const route of [...Object.keys(routeSeo), '/not-a-route/']) {
         await page.goto(route, { timeout: 15_000 });
         await expect(page.locator('#main-content h1')).toBeVisible();

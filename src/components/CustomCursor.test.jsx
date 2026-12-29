@@ -10,7 +10,12 @@ const nativeMatchMedia = window.matchMedia;
 
 const installMatchMedia = ({ fine, reduced, legacy = false }) => {
   const state = { '(pointer: fine)': fine, '(prefers-reduced-motion: reduce)': reduced };
+  // One list per query, like browsers that keep a list alive while it has listeners.
+  // useSyncExternalStore reads the query again on every render, so a fresh list each
+  // time would hide which one holds the subscription.
+  Object.keys(queries).forEach((media) => delete queries[media]);
   window.matchMedia = vi.fn((media) => {
+    if (queries[media]) return queries[media];
     const listeners = new Set();
     const query = {
       media,

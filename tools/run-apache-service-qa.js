@@ -20,6 +20,7 @@ const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', tim
 let container;
 let failure;
 
+const SITE_HOST = new URL(SITE_URL).hostname;
 const NO_CACHE_CONTROL = 'no-cache, must-revalidate, max-age=0';
 const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const CONNECT_SRC = [
@@ -40,8 +41,8 @@ const CONNECT_SRC = [
 const fetchLocal = (port, pathname, headers = {}) => new Promise((resolve, reject) => {
   const req = request({
     hostname: '127.0.0.1', port, path: pathname,
-    servername: new URL(SITE_URL).hostname,
-    headers: { Host: new URL(SITE_URL).hostname, ...headers },
+    servername: SITE_HOST,
+    headers: { Host: SITE_HOST, ...headers },
     // Only the isolated loopback fixture uses this self-signed certificate.
     rejectUnauthorized: false,
   }, (res) => {
@@ -170,13 +171,13 @@ const assertServicePage = (response, service, pathname) => {
 try {
   execFileSync('openssl', [
     'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-    '-subj', '/CN=www.vivekapatel.com',
+    '-subj', `/CN=${SITE_HOST}`,
     '-keyout', path.join(directory, 'server.key'), '-out', path.join(directory, 'server.crt'),
   ], { stdio: 'ignore', timeout: 10_000 });
   writeFileSync(path.join(directory, 'httpd.conf'), `
 ServerRoot "/usr/local/apache2"
 Listen 443
-ServerName www.vivekapatel.com:443
+ServerName ${SITE_HOST}:443
 UseCanonicalName On
 LoadModule mpm_event_module modules/mod_mpm_event.so
 LoadModule unixd_module modules/mod_unixd.so

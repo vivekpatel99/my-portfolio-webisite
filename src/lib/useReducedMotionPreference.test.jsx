@@ -3,7 +3,7 @@
  */
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useReducedMotionPreference } from './useReducedMotionPreference';
+import { prefersReducedMotion, useMediaQuery, useReducedMotionPreference } from './useReducedMotionPreference';
 
 function installMatchMedia(initialMatches) {
   const listeners = new Set();
@@ -96,5 +96,52 @@ describe('useReducedMotionPreference', () => {
     delete window.matchMedia;
     const { result } = renderHook(() => useReducedMotionPreference());
     expect(result.current).toBe(false);
+  });
+});
+
+describe('useMediaQuery', () => {
+  afterEach(() => {
+    cleanup();
+    delete window.matchMedia;
+  });
+
+  it('keeps one subscription across renders and moves it when the query changes', () => {
+    const lists = {};
+    window.matchMedia = vi.fn((media) => {
+      const listeners = new Set();
+      lists[media] ??= {
+        matches: media === '(pointer: fine)',
+        listeners,
+        addEventListener: vi.fn((type, listener) => listeners.add(listener)),
+        removeEventListener: vi.fn((type, listener) => listeners.delete(listener)),
+      };
+      return lists[media];
+    });
+    const { result, rerender, unmount } = renderHook((query) => useMediaQuery(query), { initialProps: '(pointer: fine)' });
+    expect(result.current).toBe(true);
+    rerender('(pointer: fine)');
+    expect(lists['(pointer: fine)'].addEventListener).toHaveBeenCalledTimes(1);
+
+    rerender('(pointer: coarse)');
+    expect(result.current).toBe(false);
+    expect(lists['(pointer: fine)'].listeners.size).toBe(0);
+    expect(lists['(pointer: coarse)'].listeners.size).toBe(1);
+
+    unmount();
+    expect(lists['(pointer: coarse)'].listeners.size).toBe(0);
+  });
+});
+
+describe('prefersReducedMotion', () => {
+  afterEach(() => { delete window.matchMedia; });
+
+  it('reads the current preference without subscribing', () => {
+    const media = installMatchMedia(true);
+    expect(prefersReducedMotion()).toBe(true);
+    media.setMatches(false);
+    expect(prefersReducedMotion()).toBe(false);
+    expect(media.query.addEventListener).not.toHaveBeenCalled();
+    delete window.matchMedia;
+    expect(prefersReducedMotion()).toBe(false);
   });
 });

@@ -2,22 +2,18 @@ import './Testimonials.css';
 import React, { useState, useEffect, useRef, useId } from 'react';
 import { Star } from 'lucide-react';
 import { useLocale } from '@/lib/locale.js';
+import { useReducedMotionPreference } from '@/lib/useReducedMotionPreference';
 import { testimonials } from '@/data/testimonials';
 import { socialLinks } from '@/config/links';
 import { DetectionHeading, DetectionLabel } from './DetectionFrame';
 
 const INTERVAL = 6000;
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 // Keep month/year stable across visitor and build time zones.
 const dateOptions = { month: 'long', year: 'numeric', timeZone: 'UTC' };
 const feedbackDateFormatters = {
     en: new Intl.DateTimeFormat('en-GB', dateOptions),
     de: new Intl.DateTimeFormat('de-AT', dateOptions),
 };
-
-const getReducedMotionQuery = () => (
-    typeof window === 'undefined' ? null : window.matchMedia?.(REDUCED_MOTION_QUERY) ?? null
-);
 
 const Testimonials = () => {
     const locale = useLocale();
@@ -26,9 +22,7 @@ const Testimonials = () => {
     const profileLinkRef = useRef(null);
     const cardGesture = useRef(null);
     const [activeIndex, setActiveIndex] = useState(0);
-    const [prefersReducedMotion, setPrefersReducedMotion] = useState(
-        () => getReducedMotionQuery()?.matches ?? false
-    );
+    const prefersReducedMotion = useReducedMotionPreference();
     // Independent stop reasons: a hover or focus exit clears only its own reason,
     // so it can never undo an explicit user pause (or the other transient reason).
     // Reduced motion is derived separately so a preference change never rewrites user intent.
@@ -39,19 +33,6 @@ const Testimonials = () => {
 
     const isRotating = !prefersReducedMotion && !isUserPaused && !isHovered && !hasFocusWithin
         && testimonials.length > 1;
-
-    useEffect(() => {
-        const query = getReducedMotionQuery();
-        if (!query) return undefined;
-        const syncPreference = () => setPrefersReducedMotion(query.matches);
-        syncPreference();
-        if (typeof query.addEventListener === 'function') {
-            query.addEventListener('change', syncPreference);
-            return () => query.removeEventListener('change', syncPreference);
-        }
-        query.addListener?.(syncPreference);
-        return () => query.removeListener?.(syncPreference);
-    }, []);
 
     useEffect(() => {
         if (!isRotating) return undefined;

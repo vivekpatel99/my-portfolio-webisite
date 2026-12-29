@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { caseStudyPublicationManifest } from './case-study-manifest.js';
 import { compileCaseStudyPublication, renderPublicCaseStudyModule } from './compile-case-studies.js';
+import { SITE_URL } from '../src/lib/siteOrigin.js';
 import { selectOngoingCaseStudies, sortCaseStudiesByCompletion } from '../src/lib/caseStudyCollection.js';
 import { assertApproval, BASELINE_COMMIT, digest } from './case-study-evidence.js';
 import { mergeCaseStudyManifest } from './case-study-manifest-merge.js';
@@ -161,17 +162,12 @@ process.stdout.write(JSON.stringify(sources));
   fixtureDerivativeSources.set(directory, { sources: new Map(sources), registry });
   writeFileSync(path.join(directory, 'publication/case-study-derivatives.js'), `export const caseStudyThumbnailRegistry = Object.freeze(${JSON.stringify(registry, null, 2)});\n`);
   const browserRegistry = Object.fromEntries(Object.entries(registry).map(([sourcePath, entry]) => [sourcePath, { src: entry.src, display: { src: entry.display.src } }]));
-  writeFileSync(path.join(directory, 'src/lib/caseStudyThumbnails.js'), `
-export const caseStudyThumbnailRegistry = Object.freeze(${JSON.stringify(browserRegistry, null, 2)});
-export const galleryThumbnailSrc = (item) => {
-  const derivative = caseStudyThumbnailRegistry[item?.src] || caseStudyThumbnailRegistry[item?.poster];
-  return derivative?.src || item?.poster || item?.src;
-};
-export const caseStudyDisplaySrc = (item) => {
-  const derivative = caseStudyThumbnailRegistry[item?.src] || caseStudyThumbnailRegistry[item?.poster];
-  return derivative?.display?.src || item?.src || item?.poster;
-};
-`);
+  // Keep the copied helper functions and replace only the registry they read.
+  const browserModule = path.join(directory, 'src/lib/caseStudyThumbnails.js');
+  const registryLiteral = /(?<=^export const caseStudyThumbnailRegistry = Object\.freeze\()[\s\S]*?(?=\);$)/m;
+  const browserSource = readFileSync(browserModule, 'utf8');
+  expect(browserSource).toMatch(registryLiteral);
+  writeFileSync(browserModule, browserSource.replace(registryLiteral, () => JSON.stringify(browserRegistry, null, 2)));
 };
 
 function buildFixture(onTestFinished, { publicationOnly = false } = {}) {
@@ -752,7 +748,7 @@ describe('case-study publication boundary', () => {
     expect(revisedHtml).toContain('<meta data-react-helmet="true" property="og:title" content="Text story $&amp; one revised | Vivek Patel" />');
     expect(revisedHtml).toContain('<meta data-react-helmet="true" property="og:description" content="A revised summary with $\' markers." />');
     const revisedOgImage = revisedHtml.match(/<meta[^>]+property="og:image"[^>]+>/i)?.[0] ?? '';
-    expect(revisedOgImage).toContain('https://www.vivekapatel.com/assets/case-studies/text-story-one-');
+    expect(revisedOgImage).toContain(`${SITE_URL}/assets/case-studies/text-story-one-`);
     expect(revisedOgImage).toMatch(/\.webp"/);
     expect(outputFiles(path.join(directory, 'dist')).some((file) => /assets\/case-studies\/text-story-one-.*\.webp$/.test(file))).toBe(true);
     expect(outputFiles(path.join(directory, 'dist')).some((file) => /assets\/case-studies\/text-story-one-.*\.png$/.test(file))).toBe(false);

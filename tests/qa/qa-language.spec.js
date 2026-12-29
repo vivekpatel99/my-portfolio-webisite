@@ -1,3 +1,4 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 import { translatedRoutePairs } from '../../src/lib/localizedRoutes.js';
 import { absoluteUrl } from '../../src/lib/seoConfig.js';
@@ -36,9 +37,7 @@ test('all translated pairs have reciprocal static metadata, headings, and switch
 test('mobile keyboard switching preserves a query and section anchor through Back', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
   await page.goto('/?utm_source=qa#services');
   // Wait for the initial hash navigation to finish before moving keyboard focus.
   await expect(page.locator('#services')).toBeFocused();
@@ -67,9 +66,7 @@ test('mobile keyboard switching preserves a query and section anchor through Bac
 });
 
 test('a German case card opens the English article and can return to its German collection', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
   await page.goto('/de/case-studies/');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('FALLSTUDIEN');
   await page.getByRole('button', { name: 'Mehr laden' }).click();

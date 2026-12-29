@@ -76,8 +76,7 @@ export default [
     // Extension service-worker callbacks use the chrome.* API.
     files: [
       'tests/qa/fixtures/browser-zoom-extension/**/*.js',
-      'tests/qa/qa-action-family.spec.js',
-      'tests/qa/qa-responsive.spec.js',
+      'tests/qa/qa-browser-zoom.js',
     ],
     languageOptions: { globals: { chrome: 'readonly' } },
   },

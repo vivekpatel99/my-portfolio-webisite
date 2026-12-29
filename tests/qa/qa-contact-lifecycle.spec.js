@@ -4,21 +4,21 @@ import {
 } from './qa-navigation-guard.js';
 import { assertLoopbackWebSocketUrl } from './qa-local-only.js';
 import { assertVisualLayout } from './visual-layout.js';
-import { createConvexTransportMock, SYNTHETIC_FAILURE } from './qa-convex-transport-mock.js';
+import { CONVEX_MOCK_HOSTS, createConvexTransportMock, SYNTHETIC_FAILURE } from './qa-convex-transport-mock.js';
 
 import { chooseBudget, expectBudget } from './qa-budget.js';
+import { seedConsent } from './qa-consent-banner.js';
 import { serviceOffers } from '../../src/data/serviceOffers.js';
 import { caseStudies } from '../../src/data/caseStudies.js';
+import { SUBMIT_FAILURE_FALLBACK } from '../../src/lib/contactCopy.js';
 
-const CONVEX_MOCK_HOST = 'qa-contact-lifecycle.convex.cloud';
-const SAFE_FAILURE_MESSAGE = "We couldn't send your request. Please try again, or use the email address on this page.";
 const DIAGNOSTIC_FRAGMENTS = ['Request ID', 'synthetic-audit', 'CONVEX', 'Server Error', 'syntheticStack', 'fixture.js', 'Called by client'];
 const CONTACT_LEAD_VALIDATION_ERROR = "We couldn't submit your request. Please check the form and try again.";
 const GLOBAL_RATE_LIMIT_ERROR = 'The site is receiving too many requests. Please wait a few minutes and try again.';
 const EMAIL_RATE_LIMIT_ERROR = 'This email already sent several messages recently. Please wait before submitting again.';
 const CLIENT_RATE_LIMIT_ERROR = 'Too many requests from this device. Please wait a few minutes and try again.';
 const SUBMIT_FAILURE_MESSAGES = [
-  SAFE_FAILURE_MESSAGE,
+  SUBMIT_FAILURE_FALLBACK,
   CONTACT_LEAD_VALIDATION_ERROR,
   GLOBAL_RATE_LIMIT_ERROR,
   EMAIL_RATE_LIMIT_ERROR,
@@ -39,7 +39,7 @@ async function installLocalGuardsAndTransport(context, transport) {
   });
   await context.routeWebSocket('**/*', (webSocket) => {
     const url = new URL(webSocket.url());
-    if (url.protocol === 'wss:' && url.hostname === CONVEX_MOCK_HOST) {
+    if (url.protocol === 'wss:' && url.hostname === CONVEX_MOCK_HOSTS.contactLifecycle) {
       transport.connect(webSocket);
       return;
     }
@@ -87,7 +87,7 @@ async function inquirySuccessEvents(page) {
 }
 
 test('accepted inquiry analytics emits once after transport success away from Contact and never for invalid or pending sends', async ({ page, context, contactTransport: transport }) => {
-  await context.addInitScript(() => localStorage.setItem('cookie_consent_preferences', JSON.stringify({ analytics: true, necessary: true })));
+  await seedConsent(context, { analytics: true });
   await page.goto('/contact/?service=ai-workflow-buildout&utm_source=LinkedIn&private=PRIVATE_QUERY#PRIVATE_HASH');
   await expect(page.locator('#contact-inquiry-context')).toHaveCount(0);
   await expect(page.getByLabel('Project Description *')).toHaveValue('');
@@ -114,7 +114,7 @@ test('accepted inquiry analytics emits once after transport success away from Co
 });
 
 test('failed inquiry analytics emits none until a confirmed retry succeeds', async ({ page, context, contactTransport: transport }) => {
-  await context.addInitScript(() => localStorage.setItem('cookie_consent_preferences', JSON.stringify({ analytics: true, necessary: true })));
+  await seedConsent(context, { analytics: true });
   await page.goto('/contact/?service=unknown-private-id');
   await fillContactForm(page);
   await installInquiryAnalyticsFixture(page);
@@ -134,7 +134,7 @@ test('failed inquiry analytics emits none until a confirmed retry succeeds', asy
 
 for (const consentState of ['rejected', 'withdrawn-and-regranted']) {
   test(`${consentState} consent prevents inquiry success analytics`, async ({ page, context, contactTransport: transport }) => {
-    await context.addInitScript(granted => localStorage.setItem('cookie_consent_preferences', JSON.stringify({ analytics: granted, necessary: true })), consentState !== 'rejected');
+    await seedConsent(context, { analytics: consentState !== 'rejected' });
     await page.goto('/contact/');
     await fillContactForm(page);
     await installInquiryAnalyticsFixture(page);
@@ -738,7 +738,7 @@ for (const outcome of ['success', 'failure']) {
     } else {
       await expectPreservedValues(page);
       await expect(form.locator('button[type="submit"]')).toBeFocused();
-      await expect(failureToastLocator(page)).toContainText(SAFE_FAILURE_MESSAGE);
+      await expect(failureToastLocator(page)).toContainText(SUBMIT_FAILURE_FALLBACK);
       expect(await unloadIsPrevented(page)).toBe(true);
     }
     await navigateToServicesByKeyboard(page);
@@ -773,7 +773,7 @@ for (const outcome of ['success', 'failure']) {
     } else {
       await expectPreservedValues(page);
       await expect(retry).toBeFocused();
-      await expect(form.locator('#contact-submit-error')).toContainText(SAFE_FAILURE_MESSAGE);
+      await expect(form.locator('#contact-submit-error')).toContainText(SUBMIT_FAILURE_FALLBACK);
     }
     await page.getByLabel('Full Name *').fill('Synthetic new draft');
     await expect(receipt).toHaveCount(0);
@@ -813,7 +813,7 @@ for (const timing of ['before return', 'after return']) {
 }
 
 test('switching Contact to German preserves a pending draft, query, and budget through a retry', async ({ page, context, contactTransport: transport }) => {
-  await context.addInitScript(() => localStorage.setItem('cookie_consent_preferences', JSON.stringify({ analytics: false, necessary: true })));
+  await seedConsent(context);
   const query = '?service=ai-workflow-buildout&utm_source=linkedin';
   await page.goto(`/contact/${query}`);
   await fillContactForm(page);
@@ -969,7 +969,7 @@ test('holds one pending keyboard submit, blocks duplicates, shows safe failure g
   transport.releasePending('failure');
   const failureToast = failureToastLocator(page);
   await expect(failureToast).toBeVisible();
-  await expect(failureToast).toContainText(SAFE_FAILURE_MESSAGE);
+  await expect(failureToast).toContainText(SUBMIT_FAILURE_FALLBACK);
   await expectNoDiagnostics(page);
   await expectSettledToastFitsViewport(page, failureToast);
   await expect(submit).toBeEnabled();
@@ -1069,7 +1069,7 @@ const structuredFailures = [
       requestId: 'synthetic-audit',
       stack: 'at syntheticStack (fixture.js:1:1)',
     },
-    expectedMessage: SAFE_FAILURE_MESSAGE,
+    expectedMessage: SUBMIT_FAILURE_FALLBACK,
   },
   {
     title: 'lead validation',

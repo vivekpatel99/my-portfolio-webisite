@@ -1,3 +1,4 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 
 test.skip(process.env.QA_LOCAL_ONLY !== '1', 'Fragment regressions require a loopback-only preview.');
@@ -5,8 +6,8 @@ test.use({ viewport: { width: 1280, height: 720 }, contextOptions: { reducedMoti
 
 test.beforeEach(async ({ page }) => {
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
+  await seedConsent(page);
   await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
     window.__fragmentNavigationCalls = [];
     for (const method of ['scrollIntoView', 'focus']) {
       const original = HTMLElement.prototype[method];

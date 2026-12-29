@@ -1,3 +1,4 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { test, expect } from './qa-test.js';
 
 const articleRoute = '/project/ai-invoice-processing-automation/';
@@ -45,8 +46,8 @@ for (const route of routes) {
   test(`reading typography ${route}`, async ({ page }, testInfo) => {
     const width = testInfo.project.use.viewport.width;
     test.skip(route !== '/' && ![390, 1440].includes(width) && !(route === articleRoute && width === 1024), 'Additional widths cover the rate strip and desktop article measure.');
+    await seedConsent(page);
     await page.addInitScript(() => {
-      localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
       let seed = 260;
       Math.random = () => {
         seed = (seed * 16807) % 2147483647;

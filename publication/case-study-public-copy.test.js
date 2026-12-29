@@ -1,12 +1,10 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { collectGalleryImages } from '../src/components/CaseStudyGallery.js';
 import { containsCaseStudyCopyLeak } from '../tests/case-study-copy.js';
-import { digest } from './case-study-evidence.js';
-import { caseStudyPublicationManifest } from './case-study-manifest.js';
-import { compileCaseStudyPublication, repositoryRoot } from './compile-case-studies.js';
+import { compileCaseStudyPublication } from './compile-case-studies.js';
+import { publishedDigest } from './test-helpers.js';
 
 const oldDepthDiagram = '6f27eac0ad723f3f4efd36a0ad81d7893a8410409f1cb841d61cc39c6c0f436e';
 const depthWebcamStill = '6cff31a07362f0483bf43298af0366ffb4c8f40137291202506a8924b0d24957';
@@ -59,14 +57,6 @@ const fictionalSamples = {
     previousSha256: '793305363094814e248eb621dc2d5f14288d319fbf34d439e89613dc4acb9e4a',
     label: /not a client export or measured run/,
   },
-};
-
-const publishedDigest = (src) => {
-  const asset = caseStudyPublicationManifest.assets?.[src];
-  expect(asset?.file, src).toBe(`public${src}`);
-  const sha256 = digest(readFileSync(path.join(repositoryRoot, asset.file)));
-  expect(asset.approval.sha256, src).toBe(sha256);
-  return sha256;
 };
 
 const expectStoryAsset = (story, src) => {

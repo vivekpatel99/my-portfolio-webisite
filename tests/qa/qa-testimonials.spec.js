@@ -1,3 +1,4 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 import { testimonials as testimonialData } from '../../src/data/testimonials.js';
 import { socialLinks } from '../../src/config/links.js';
@@ -13,12 +14,7 @@ test.beforeEach(async ({ page }) => {
   // Install before application timers; keep rendering and interactions running normally.
   await page.clock.install();
   // Keep the consent banner from covering the controls on narrow viewports.
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'cookie_consent_preferences',
-      JSON.stringify({ essential: true, analytics: false, sentry: false, decidedAt: new Date().toISOString() }),
-    );
-  });
+  await seedConsent(page);
 });
 
 async function openCarousel(page) {

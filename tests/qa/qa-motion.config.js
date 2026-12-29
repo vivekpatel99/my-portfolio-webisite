@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CONVEX_MOCK_HOSTS } from './qa-convex-transport-mock.js';
 import { assertLoopbackPreviewUrl } from './qa-local-only.js';
 
 // By default every test runs against one fresh production build of the current
@@ -11,7 +12,7 @@ import { assertLoopbackPreviewUrl } from './qa-local-only.js';
 // an existing loopback preview and starts no server.
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(testDir, '../..');
-const SYNTHETIC_CONVEX_URL = 'https://qa-motion.convex.cloud';
+const SYNTHETIC_CONVEX_URL = `https://${CONVEX_MOCK_HOSTS.motion}`;
 const overrideBaseURL = process.env.QA_MOTION_BASE_URL;
 const port = Number(process.env.QA_MOTION_PORT || 4267);
 const baseURL = overrideBaseURL || `http://127.0.0.1:${port}`;

@@ -1,9 +1,8 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 
 test('failed route metadata and keyboard recovery', async ({ page, browserName }, testInfo) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
   await page.goto('/');
   const homeTitle = await page.title();
   await page.route(/\/assets\/ContactRoute-[^/]+\.js(?:\?.*)?$/, (route) => route.abort('failed'));

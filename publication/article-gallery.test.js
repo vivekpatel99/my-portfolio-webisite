@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { imageSize } from 'image-size';
@@ -7,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { caseStudyPublicationManifest } from './case-study-manifest.js';
 import { compileCaseStudyPublication, repositoryRoot } from './compile-case-studies.js';
 import { digest } from './case-study-evidence.js';
+import { publishedAsset } from './test-helpers.js';
 import { collectGalleryImages } from '../src/components/CaseStudyGallery.js';
 
 const slug = 'sports-video-analytics-yolo';
@@ -29,15 +29,6 @@ const confusionMatrix = {
     'd039a81022e6edc6b245623ac0ecb71f16b1cc0fcbb37e9532e85ba4b1b966be',
     '9cc6ca9b6368f9c1c0203c352d73a18f1fc19d0be2e5561544ce09679687a2e1',
   ],
-};
-
-const publishedAsset = (src) => {
-  const asset = caseStudyPublicationManifest.assets?.[src];
-  expect(asset?.file, src).toBe(`public${src}`);
-  const bytes = readFileSync(path.join(repositoryRoot, asset.file));
-  const sha256 = digest(bytes);
-  expect(asset.approval.sha256, src).toBe(sha256);
-  return { asset, bytes, sha256 };
 };
 
 const expectContentAddressed = (src, sha256) => {

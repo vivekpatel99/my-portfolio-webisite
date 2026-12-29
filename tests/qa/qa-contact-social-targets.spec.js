@@ -1,3 +1,4 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { test, expect } from './qa-test.js';
 import { socialLinks } from '../../src/config/links.js';
 
@@ -7,9 +8,7 @@ const profiles = [
 ];
 
 test('contact social anchors provide 44px targets, visible focus and native links', async ({ page, context, browserName }, testInfo) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
   await page.goto('/contact/');
   const linkedin = page.getByRole('link', { name: profiles[0].name, exact: true });
   await linkedin.scrollIntoViewIfNeeded();

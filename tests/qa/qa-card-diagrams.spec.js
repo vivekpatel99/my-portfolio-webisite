@@ -1,3 +1,4 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 import { collectionCaseStudies, featuredCaseStudies } from '../../src/data/caseStudies.js';
 import { guardLocalNavigation, guardLocalWebSocket } from './qa-navigation-guard.js';
@@ -35,7 +36,7 @@ for (const [width, height] of viewports) {
     test(`overview cards retain their shadow treatment on ${route} at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.addInitScript(() => localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false })));
+      await seedConsent(page);
       await page.goto(route);
       const isCollection = route === '/case-studies/';
       if (isCollection) {
