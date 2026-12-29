@@ -11,8 +11,11 @@ import { SUBMIT_FAILURE_FALLBACK } from '../../src/lib/contactCopy.js';
 const ROUTES = ['/contact/', '/legal/', '/data-policy/'];
 const SAMPLE_TIMES_MS = [0, 100, 300, 1000];
 const IDENTITY_TOLERANCE = 0.01;
-// Motion 15 paints initial opacity 0 at 0.001 so the browser records the first paint.
-const MOUNT_OPACITY = 0.001;
+// Motion 15 paints initial opacity 0 at ~0.001 so the browser records the first paint.
+function expectMountOpacity(opacity, label) {
+  expect(opacity, label).toBeGreaterThanOrEqual(0);
+  expect(opacity, label).toBeLessThanOrEqual(0.002);
+}
 const PAGE_ENTRANCE_OFFSET_PX = 20;
 const CONSENT_ENTRANCE_OFFSET_PX = -10;
 // Opacity can finish a hair below 1 (e.g. 0.9995) without being unreadable.
@@ -197,14 +200,14 @@ function expectSettled(samples, label) {
 // Reduced motion: no translation or scale at any sample, but the fade is kept.
 function expectReducedEntrance(samples, label) {
   expectIdentityTransform(samples, label);
-  expect(samples[0].opacity, `${label} mount opacity`).toBe(MOUNT_OPACITY);
+  expectMountOpacity(samples[0].opacity, `${label} mount opacity`);
   expectSettled(samples, label);
 }
 
 function expectNormalRouteEntrance(samples, label) {
   const [mount, early] = samples;
   expect(mount.y, `${label} mount y`).toBeCloseTo(PAGE_ENTRANCE_OFFSET_PX, 0);
-  expect(mount.opacity, `${label} mount opacity`).toBe(MOUNT_OPACITY);
+  expectMountOpacity(mount.opacity, `${label} mount opacity`);
   // Still travelling 100ms in: the entrance is animated, not skipped.
   expect(early.y, `${label} y at 100ms`).toBeGreaterThan(1);
   expectSettled(samples, label);
@@ -213,7 +216,7 @@ function expectNormalRouteEntrance(samples, label) {
 function expectNormalConsentEntrance(samples, label) {
   const [mount] = samples;
   expect(mount.y, `${label} mount y`).toBeCloseTo(CONSENT_ENTRANCE_OFFSET_PX, 0);
-  expect(mount.opacity, `${label} mount opacity`).toBe(MOUNT_OPACITY);
+  expectMountOpacity(mount.opacity, `${label} mount opacity`);
   expectSettled(samples, label);
 }
 

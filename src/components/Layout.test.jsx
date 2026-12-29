@@ -99,7 +99,6 @@ describe('Layout consent spacer', () => {
 
   it('provides animation features to routed content', async () => {
     renderLayout();
-    await act(async () => vi.dynamicImportSettled());
     await act(async () => vi.advanceTimersByTime(1000));
     expect(screen.getByLabelText('Animated route').style.transform).toBe('none');
   });

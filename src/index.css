@@ -50,12 +50,6 @@
     text-wrap: balance;
   }
 
-  [role="dialog"][data-motion-unavailable],
-  [data-motion-unavailable] :is([data-page-entrance], [data-section-animator]) {
-    opacity: 1 !important;
-    transform: none !important;
-  }
-
   @media print {
     [data-section-animator] {
       transform: none !important;

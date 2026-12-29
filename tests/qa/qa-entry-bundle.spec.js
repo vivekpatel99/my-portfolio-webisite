@@ -66,20 +66,3 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
     });
   });
 }
-
-test('contact and consent stay usable when the animation chunk cannot load', async ({ page }) => {
-  await page.route('**/assets/motionFeatures-*.js', route => route.abort());
-  await page.goto('/contact/');
-  const consent = page.getByRole('dialog', { name: 'We value your privacy' });
-  await expect(consent).toHaveCSS('opacity', '1');
-  await expect(consent).toHaveCSS('transform', 'none');
-  await consent.getByRole('button', { name: 'Options', exact: true }).click();
-  await consent.getByRole('button', { name: 'Save Preferences', exact: true }).click();
-  await expect(consent).toBeHidden();
-  const entrance = page.locator('[data-page-entrance]');
-  await expect(entrance).toHaveCSS('opacity', '1');
-  await expect(entrance).toHaveCSS('transform', 'none');
-  await expect(page.locator('[data-custom-cursor]')).toHaveCount(0);
-  await page.locator('form[data-sensitive-telemetry] button[type="submit"]').click();
-  await expect(page.getByRole('alert').first()).toBeVisible();
-});

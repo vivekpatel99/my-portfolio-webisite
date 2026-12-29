@@ -17,7 +17,7 @@ import { useLocale } from '@/lib/locale';
 
 const BANNER_ENTRANCE_OFFSET_PX = -10;
 
-const CookieConsentBanner = ({ onConsent, show, onHide, onReservedBottomChange, motionUnavailable }) => {
+const CookieConsentBanner = ({ onConsent, show, onHide, onReservedBottomChange }) => {
   const copy = consentCopy[useLocale()];
   const [isManaging, setIsManaging] = useState(show);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -134,7 +134,6 @@ const CookieConsentBanner = ({ onConsent, show, onHide, onReservedBottomChange, 
     isManaging ? (
         <m.div
           ref={bannerRef}
-          data-motion-unavailable={motionUnavailable || undefined}
           role="dialog"
           aria-modal="false"
           aria-labelledby="cookie-consent-title"

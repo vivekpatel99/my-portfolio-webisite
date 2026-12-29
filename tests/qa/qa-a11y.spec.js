@@ -1364,6 +1364,10 @@ test('visible text under 14px meets 4.5:1 on its rendered background', async ({ 
   for (const route of routes) {
     await page.goto(route);
     await expect(page.locator('#main-content h1').first()).toBeVisible();
+    const entrance = page.locator('[data-page-entrance]').first();
+    if (await entrance.count()) {
+      await expect(entrance).toHaveCSS('opacity', '1');
+    }
     const results = await page.locator('body *:not(script):not(style):not(:disabled)')
       .evaluateAll(measureRenderedContrast);
     const small = results.filter((result) => result.visible && result.text
