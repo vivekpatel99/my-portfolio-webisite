@@ -45,7 +45,6 @@ export default [
     ignores: [
       'dist/**',
       'node_modules/**',
-      'plugins/pstack/**',
       'convex/_generated/**',
       '.kiro/**',
       '.agents/skills/**',
