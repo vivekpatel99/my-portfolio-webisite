@@ -2,7 +2,7 @@
 // worldwide availability, without inventing other cities or a street address.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import he from 'he';
+import { decode } from 'he';
 import { replacePricingTokens } from '../../plugins/vite-plugin-pricing-html.js';
 import { HOURLY_RATE_LABEL } from '../../src/config/pricing.js';
 import { defaultSeo, routeSeo } from '../../src/lib/seoConfig.js';
@@ -27,7 +27,7 @@ export function getMeta(html, name) {
   ];
   for (const pattern of patterns) {
     const match = html.match(pattern);
-    if (match) return he.decode(match[2], { isAttributeValue: true });
+    if (match) return decode(match[2], { isAttributeValue: true });
   }
   return null;
 }

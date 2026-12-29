@@ -149,8 +149,12 @@ const openDrawer = async (page, { route, viewport, motion }) => {
 test.describe('keyboard focus regressions', () => {
   test('pointer-open mobile menu wraps focus and restores the toggle on Escape', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 600 });
+    await seedConsent(page);
     await page.goto('/');
     await page.waitForLoadState('domcontentloaded');
+    await page.locator('[data-testid="cookie-consent-spacer"]').waitFor({ state: 'attached' });
+    await page.locator('#site-footer').waitFor({ state: 'visible' });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
     const scrollTarget = await page.evaluate(() => {
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight;

@@ -3,7 +3,7 @@ import { m } from 'framer-motion';
 import './Contact.css';
 import { DetectionLabel } from '@/components/DetectionFrame';
 import { toast } from '@/components/ui/use-toast';
-import { Loader2, CheckCircle2 } from 'lucide-react';
+import { LoaderCircle, CircleCheck } from 'lucide-react';
 import { useMutation } from 'convex/react';
 import { api } from '@convex/api';
 import ContactContent from '@/components/ContactContent';
@@ -347,7 +347,7 @@ const Contact = () => {
                   tabIndex={-1}
                   className="mt-6 flex gap-3 border border-[rgba(139,92,246,0.42)] bg-[rgba(139,92,246,0.08)] p-4 text-left outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6]"
                 >
-                  <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 flex-shrink-0 text-[#8B5CF6]" />
+                  <CircleCheck aria-hidden="true" className="mt-0.5 h-5 w-5 flex-shrink-0 text-[#8B5CF6]" />
                   <div>
                     <p id="contact-receipt-title" className="text-sm font-semibold text-white">{copy.receiptTitle}</p>
                     <p id="contact-receipt-body" className="mt-1 text-sm text-[#9ca3af]">{copy.receiptBody}</p>
@@ -373,7 +373,7 @@ const Contact = () => {
                 >
                   <DetectionLabel aria-hidden="true">{copy.requestLabel}</DetectionLabel>
                   <span className={`action-submit-label${isSubmitting ? ' action-submit-reserve' : ''}`} aria-hidden={isSubmitting || undefined}>{copy.send}</span>
-                  {isSubmitting ? <Loader2 className="action-submit-spinner h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                  {isSubmitting ? <LoaderCircle className="action-submit-spinner h-4 w-4 animate-spin" aria-hidden="true" /> : null}
                   {isSubmitting ? <span className="action-submit-label">{copy.sending}</span> : null}
                 </button>
               </div>

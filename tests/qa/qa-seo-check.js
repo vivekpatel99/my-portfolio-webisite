@@ -2,7 +2,7 @@ import { execFileSync } from 'child_process';
 import { readFileSync, existsSync } from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'node:url';
-import he from 'he';
+import { decode } from 'he';
 import { alternatePaths, localeFromPath } from '../../src/lib/localizedRoutes.js';
 import { SITE_URL, absoluteUrl, defaultSeo, normalizeSitePath, routeSeo } from '../../src/lib/seoConfig.js';
 import { resolveLoopbackRedirectUrl, resolveQaTargets } from './qa-local-only.js';
@@ -75,7 +75,7 @@ function getCanonical(head) {
 
 export function getTitle(head) {
   const title = head.match(/<title>([\s\S]*?)<\/title>/i)?.[1];
-  return title === undefined ? null : he.decode(title);
+  return title === undefined ? null : decode(title);
 }
 
 function getAlternateLinks(head) {

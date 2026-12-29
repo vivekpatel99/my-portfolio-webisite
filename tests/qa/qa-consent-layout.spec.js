@@ -20,8 +20,16 @@ for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion: motion });
       await page.goto('/');
-      await page.locator('main p').first().waitFor();
-      await page.evaluate(() => window.scrollTo({ top: 50, behavior: 'instant' }));
+      await page.waitForFunction(() => Boolean(
+        document.querySelector('[data-testid="cookie-consent-spacer"]')
+        && document.querySelector('main p'),
+      ));
+      await page.evaluate(() => new Promise((resolve) => {
+        window.setTimeout(() => {
+          window.scrollTo({ top: 50, behavior: 'instant' });
+          resolve();
+        }, 20);
+      }));
       await expect(dialog(page)).toBeHidden();
       const before = await readAnchor(page);
       await dialog(page).waitFor();

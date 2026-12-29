@@ -60,6 +60,14 @@ for (const route of routes) {
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('h1')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
+    const entrance = page.locator('[data-page-entrance]').first();
+    if (await entrance.count()) {
+      await expect(entrance).toHaveCSS('opacity', '1');
+      await expect.poll(() => entrance.evaluate((element) => {
+        const transform = getComputedStyle(element).transform;
+        return !transform || transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42;
+      })).toBe(0);
+    }
     if (route === '/') {
       await page.locator('#cta').scrollIntoViewIfNeeded();
       await expect.poll(() => page.locator('#cta').evaluate((element) => {
