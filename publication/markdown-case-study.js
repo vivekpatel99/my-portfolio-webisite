@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import matter from 'gray-matter';
-import he from 'he';
+import { decode } from 'he';
 import { marked } from 'marked';
 import { imageSize } from 'image-size';
 import { caseStudyImageFormatForPath, completionMonthPattern, projectStatuses, slugPattern } from './case-study-schema.js';
@@ -107,7 +107,7 @@ const tokenContainsImage = (tokens) => (tokens ?? []).some((token) => token.type
 const inlineNodes = (tokens, filePath, field) => (tokens ?? []).flatMap((token) => {
   switch (token.type) {
     case 'text':
-    case 'escape': return [{ type: 'text', value: he.decode(token.text) }];
+    case 'escape': return [{ type: 'text', value: decode(token.text) }];
     case 'codespan': return [{ type: 'code', value: token.text }];
     case 'strong': return [{ type: 'strong', children: inlineNodes(token.tokens, filePath, field) }];
     case 'em': return [{ type: 'emphasis', children: inlineNodes(token.tokens, filePath, field) }];

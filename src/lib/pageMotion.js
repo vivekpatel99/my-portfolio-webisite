@@ -19,6 +19,7 @@ const reducedMotionPageVariants = {
 export function usePageMotion() {
   const reduceMotion = useReducedMotionPreference();
   return {
+    'data-page-entrance': '',
     initial: 'initial',
     animate: 'in',
     exit: 'out',

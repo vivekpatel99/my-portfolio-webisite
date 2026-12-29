@@ -1,5 +1,5 @@
 import React, { Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
-import { LazyMotion, domAnimation } from 'framer-motion';
+import { LazyMotion } from 'framer-motion';
 import { Outlet, useLocation } from 'react-router-dom';
 import Header from '@/components/Header';
 import SkipLink from '@/components/SkipLink';
@@ -7,7 +7,6 @@ import Footer from '@/components/Footer';
 import RouteErrorBoundary from '@/components/RouteErrorBoundary';
 import RouteLoading from '@/components/RouteLoading';
 import { Toaster } from '@/components/ui/toaster';
-import CustomCursor from '@/components/CustomCursor';
 import GoogleAnalytics from '@/components/GoogleAnalytics';
 import SentryTelemetry from '@/components/SentryTelemetry';
 import CookieConsentBanner from '@/components/CookieConsentBanner';
@@ -15,6 +14,20 @@ import { COOKIE_CONSENT_KEY, readAnalyticsConsent, refreshCookieConsentFromStora
 
 const Layout = () => {
   const location = useLocation();
+  const [motionFeatures, setMotionFeatures] = useState();
+  const motionUnavailable = motionFeatures === null;
+  const CustomCursor = motionFeatures?.CustomCursor;
+  const loadMotion = useCallback(async () => {
+    try {
+      const features = await import('@/lib/motionFeatures');
+      setMotionFeatures(features);
+      return features.domAnimation;
+    } catch (error) {
+      // LazyMotion leaves elements at their initial opacity if the chunk fails.
+      setMotionFeatures(null);
+      throw error;
+    }
+  }, []);
   const [gaConsent, setGaConsent] = useState(readAnalyticsConsent);
   const [showConsentManager, setShowConsentManager] = useState(false);
   const consentSpacerRef = useRef(null);
@@ -103,9 +116,9 @@ const Layout = () => {
   }, [syncAnalyticsConsent]);
 
   return (
-    <LazyMotion features={domAnimation} strict>
+    <LazyMotion features={loadMotion} strict>
       <SkipLink />
-      <CustomCursor />
+      {CustomCursor && <CustomCursor />}
       <GoogleAnalytics hasConsent={gaConsent} />
       <SentryTelemetry hasConsent={gaConsent} />
       <div className="min-h-screen bg-[#0C0D0D] text-white flex flex-col">
@@ -115,7 +128,7 @@ const Layout = () => {
           data-testid="cookie-consent-spacer"
           aria-hidden="true"
         />
-        <main id="main-content" className="flex-grow">
+        <main data-motion-unavailable={motionUnavailable || undefined} id="main-content" className="flex-grow">
           <RouteErrorBoundary resetKey={location.key}>
             {/* Keyed by path so a lazy fallback replaces the previous page.
                 An unkeyed fragment child keeps the old headings mounted beside RouteLoading. */}
@@ -128,6 +141,7 @@ const Layout = () => {
         <Toaster />
       </div>
       <CookieConsentBanner
+        motionUnavailable={motionUnavailable}
         onConsent={handleConsent}
         show={showConsentManager}
         onHide={handleHideManager}
