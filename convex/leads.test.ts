@@ -27,6 +27,33 @@ import {
 const modules = import.meta.glob("./**/*.ts");
 const CLIENT_A = "11111111-1111-4111-8111-111111111111";
 const CLIENT_B = "22222222-2222-4222-8222-222222222222";
+const FIXED_NOW = new Date("2026-06-15T12:00:00.000Z");
+const DEFAULT_LEAD_INPUT = {
+  clientToken: CLIENT_A,
+  name: "Jane",
+  email: "jane@example.com",
+  description: "Valid description.",
+} satisfies ContactLeadInput;
+
+function createTestContext() {
+  return convexTest(schema, modules);
+}
+
+type TestContext = ReturnType<typeof createTestContext>;
+
+function makeLeadInput(overrides: Partial<ContactLeadInput> = {}): ContactLeadInput {
+  return { ...DEFAULT_LEAD_INPUT, ...overrides };
+}
+
+function freezeClock() {
+  vi.useFakeTimers();
+  vi.setSystemTime(FIXED_NOW);
+  return FIXED_NOW;
+}
+
+const listLeads = (t: TestContext) => t.run((ctx) => ctx.db.query("leads").collect());
+const listScheduledFunctions = (t: TestContext) =>
+  t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
 
 describe("submitLead", () => {
   it("retains the typed client argument contract", () => {
@@ -40,16 +67,14 @@ describe("submitLead", () => {
   });
 
   it("CVX-001: inserts a valid lead with budget", async () => {
-    const t = convexTest(schema, modules);
-    const result = await t.mutation(api.leads.submitLead, {
-      clientToken: CLIENT_A,
+    const t = createTestContext();
+    const result = await t.mutation(api.leads.submitLead, makeLeadInput({
       name: "Jane Doe",
-      email: "jane@example.com",
       budget: "€5k-€10k",
       description: "Need a CV pipeline for retail analytics.",
-    });
+    }));
     expect(result).toEqual({ success: true });
-    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    const leads = await listLeads(t);
     expect(leads[0]).toMatchObject({
       name: "Jane Doe",
       email: "jane@example.com",
@@ -60,19 +85,14 @@ describe("submitLead", () => {
   });
 
   it("CVX-002: allows optional budget", async () => {
-    const t = convexTest(schema, modules);
-    await t.mutation(api.leads.submitLead, {
-      clientToken: CLIENT_A,
-      name: "Jane Doe",
-      email: "jane@example.com",
-      description: "Project without budget.",
-    });
-    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    const t = createTestContext();
+    await t.mutation(api.leads.submitLead, makeLeadInput({ name: "Jane Doe", description: "Project without budget." }));
+    const leads = await listLeads(t);
     expect(leads[0].budget).toBeUndefined();
   });
 
   it("does not persist future validation return properties", async () => {
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const validationResult = {
       name: "Jane Doe",
       email: "jane@example.com",
@@ -99,7 +119,7 @@ describe("submitLead", () => {
   });
 
   it("does not persist schema-valid fields outside the submit allowlist", async () => {
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const validationResult = {
       name: "Jane Doe",
       email: "jane@example.com",
@@ -117,130 +137,79 @@ describe("submitLead", () => {
   });
 
   it("CVX-003: rejects empty name", async () => {
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     await expect(
-      t.mutation(api.leads.submitLead, {
-        clientToken: CLIENT_A,
-        name: "",
-        email: "jane@example.com",
-        description: "Valid description.",
-      }),
+      t.mutation(api.leads.submitLead, makeLeadInput({ name: "" })),
     ).rejects.toThrow(CONTACT_LEAD_VALIDATION_ERROR);
-    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    const leads = await listLeads(t);
     expect(leads).toHaveLength(0);
   });
 
   it("CVX-008: rejects whitespace-only name", async () => {
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     await expect(
-      t.mutation(api.leads.submitLead, {
-        clientToken: CLIENT_A,
-        name: " \t\n ",
-        email: "jane@example.com",
-        description: "Valid description.",
-      }),
+      t.mutation(api.leads.submitLead, makeLeadInput({ name: " \t\n " })),
     ).rejects.toThrow(CONTACT_LEAD_VALIDATION_ERROR);
-    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    const leads = await listLeads(t);
     expect(leads).toHaveLength(0);
   });
 
   it("CVX-004: rejects missing email", async () => {
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     await expect(
-      t.mutation(api.leads.submitLead, {
-        clientToken: CLIENT_A,
-        name: "Jane",
-        email: "   ",
-        description: "Valid description.",
-      }),
+      t.mutation(api.leads.submitLead, makeLeadInput({ email: "   " })),
     ).rejects.toThrow(CONTACT_LEAD_VALIDATION_ERROR);
   });
 
   it("CVX-005: rejects missing description", async () => {
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     await expect(
-      t.mutation(api.leads.submitLead, {
-        clientToken: CLIENT_A,
-        name: "Jane",
-        email: "jane@example.com",
-        description: "   ",
-      }),
+      t.mutation(api.leads.submitLead, makeLeadInput({ description: "   " })),
     ).rejects.toThrow(CONTACT_LEAD_VALIDATION_ERROR);
   });
 
   it("CVX-006: rejects invalid email formats", async () => {
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     for (const email of ["not-an-email", "a@", "@b.com"]) {
       await expect(
-        t.mutation(api.leads.submitLead, {
-          clientToken: CLIENT_A,
-          name: "Jane",
-          email,
-          description: "Valid description.",
-        }),
+        t.mutation(api.leads.submitLead, makeLeadInput({ email })),
       ).rejects.toThrow(CONTACT_LEAD_VALIDATION_ERROR);
     }
   });
 
   it("CVX-007: rejects invalid budget enum", async () => {
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     await expect(
-      t.mutation(api.leads.submitLead, {
-        clientToken: CLIENT_A,
-        name: "Jane",
-        email: "jane@example.com",
-        budget: "€999k",
-        description: "Valid description.",
-      }),
+      t.mutation(api.leads.submitLead, makeLeadInput({ budget: "€999k" })),
     ).rejects.toThrow(CONTACT_LEAD_VALIDATION_ERROR);
   });
 
   it("CVX-009: rejects oversized name", async () => {
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     await expect(
-      t.mutation(api.leads.submitLead, {
-        clientToken: CLIENT_A,
-        name: "x".repeat(201),
-        email: "jane@example.com",
-        description: "Valid description.",
-      }),
+      t.mutation(api.leads.submitLead, makeLeadInput({ name: "x".repeat(201) })),
     ).rejects.toThrow(CONTACT_LEAD_VALIDATION_ERROR);
   });
 
   it("CVX-010: rejects oversized description", async () => {
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     await expect(
-      t.mutation(api.leads.submitLead, {
-        clientToken: CLIENT_A,
-        name: "Jane",
-        email: "jane@example.com",
-        description: "x".repeat(5001),
-      }),
+      t.mutation(api.leads.submitLead, makeLeadInput({ description: "x".repeat(5001) })),
     ).rejects.toThrow(CONTACT_LEAD_VALIDATION_ERROR);
   });
 
   it("CVX-011: stores XSS-like payload as plain text", async () => {
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const payload = "<script>alert(1)</script>";
-    await t.mutation(api.leads.submitLead, {
-      clientToken: CLIENT_A,
-      name: payload,
-      email: "jane@example.com",
-      description: "Valid description.",
-    });
-    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    await t.mutation(api.leads.submitLead, makeLeadInput({ name: payload }));
+    const leads = await listLeads(t);
     expect(leads[0].name).toBe(payload);
   });
 
   it("CVX-012: accepts unicode and emoji", async () => {
-    const t = convexTest(schema, modules);
-    await t.mutation(api.leads.submitLead, {
-      clientToken: CLIENT_A,
-      name: "Jane 🚀",
-      email: "jane@example.com",
-      description: "项目说明",
-    });
-    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    const t = createTestContext();
+    await t.mutation(api.leads.submitLead, makeLeadInput({ name: "Jane 🚀", description: "项目说明" }));
+    const leads = await listLeads(t);
     expect(leads[0].name).toBe("Jane 🚀");
     expect(leads[0].description).toBe("项目说明");
   });
@@ -293,7 +262,7 @@ describe("submitLead", () => {
     ];
 
     for (const request of invalidRequests) {
-      const t = convexTest(schema, modules);
+      const t = createTestContext();
       const error = await t
         .mutation(rawSubmitLead, request)
         .then(() => undefined)
@@ -303,10 +272,8 @@ describe("submitLead", () => {
       expect(error).toMatchObject({ data: CONTACT_LEAD_VALIDATION_ERROR });
       expect(String(error)).not.toContain("private extra field");
       expect(String(error)).not.toContain(valid.description);
-      const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
-      const scheduled = await t.run(async (ctx) =>
-        ctx.db.system.query("_scheduled_functions").collect(),
-      );
+      const leads = await listLeads(t);
+      const scheduled = await listScheduledFunctions(t);
       expect(leads).toHaveLength(0);
       expect(scheduled).toHaveLength(0);
     }
@@ -316,7 +283,7 @@ describe("submitLead", () => {
 
   it("uses canonical values for storage, email jobs, and the email rate limit", async () => {
     vi.useFakeTimers();
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const canonical = {
       name: "Jane 👩‍💻",
       email: "canonical@example.com",
@@ -324,19 +291,18 @@ describe("submitLead", () => {
       description: "First line\n\tSecond line\nThird line",
     };
     for (const email of [" CANONICAL@EXAMPLE.COM ", "Canonical@example.com", canonical.email]) {
-      await t.mutation(api.leads.submitLead, {
-        clientToken: CLIENT_A,
+      await t.mutation(api.leads.submitLead, makeLeadInput({
         name: `  ${canonical.name}  `,
         email,
         budget: `  ${canonical.budget}  `,
         description: "  First line\r\n\tSecond line\rThird line  ",
-      });
+      }));
     }
     await expect(t.mutation(api.leads.submitLead, { ...canonical, clientToken: CLIENT_A })).rejects.toThrow(
       /This email already sent several messages recently/,
     );
-    const leads = await t.run((ctx) => ctx.db.query("leads").collect());
-    const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    const leads = await listLeads(t);
+    const jobs = await listScheduledFunctions(t);
     expect(leads).toHaveLength(3);
     expect(jobs).toHaveLength(3);
     for (const lead of leads) expect(lead).toMatchObject(canonical);
@@ -344,29 +310,22 @@ describe("submitLead", () => {
   });
 
   it("rejects 4th submit from same email within one hour", async () => {
-    const t = convexTest(schema, modules);
-    const input = {
-      name: "Jane",
-      email: "rate-limit@example.com",
-      description: "Rate limit check.",
-    clientToken: CLIENT_A,
-    };
+    const t = createTestContext();
+    const input = makeLeadInput({ email: "rate-limit@example.com", description: "Rate limit check." });
     for (let i = 0; i < 3; i++) {
       await t.mutation(api.leads.submitLead, input);
     }
     await expect(t.mutation(api.leads.submitLead, input)).rejects.toThrow(
       /This email already sent several messages recently/,
     );
-    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    const leads = await listLeads(t);
     expect(leads).toHaveLength(3);
   });
 
   it("rejects submissions when the global contact throttle is full", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     for (let i = 0; i < 30; i++) {
       await t.run(async (ctx) => {
         await ctx.db.insert("leads", {
@@ -379,21 +338,17 @@ describe("submitLead", () => {
     }
 
     await expect(
-      t.mutation(api.leads.submitLead, {
-        clientToken: CLIENT_A,
-        name: "Jane",
+      t.mutation(api.leads.submitLead, makeLeadInput({
         email: "global-limit@example.com",
         description: "Global throttle should reject.",
-      }),
+      })),
     ).rejects.toThrow(/The site is receiving too many requests/);
   });
 
   it("allows a submit when one prior lead is exactly on the rate-limit boundary", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const email = "boundary@example.com";
     const cutoff = now.getTime() - 3_600_000;
 
@@ -419,12 +374,7 @@ describe("submitLead", () => {
     });
 
     await expect(
-      t.mutation(api.leads.submitLead, {
-        clientToken: CLIENT_A,
-        name: "Jane",
-        email,
-        description: "Boundary submit should pass.",
-      }),
+      t.mutation(api.leads.submitLead, makeLeadInput({ email, description: "Boundary submit should pass." })),
     ).resolves.toEqual({ success: true });
 
     const leads = await t.run(async (ctx) =>
@@ -437,36 +387,30 @@ describe("submitLead", () => {
   });
 
   it("CVX-013: allows parallel duplicate submits", async () => {
-    const t = convexTest(schema, modules);
-    const input = {
-      name: "Jane",
-      email: "jane@example.com",
-      description: "Same inquiry twice.",
-    clientToken: CLIENT_A,
-    };
+    const t = createTestContext();
+    const input = makeLeadInput({ description: "Same inquiry twice." });
     await Promise.all([
       t.mutation(api.leads.submitLead, input),
       t.mutation(api.leads.submitLead, input),
     ]);
-    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    const leads = await listLeads(t);
     expect(leads).toHaveLength(2);
   });
 
   it("drops a honeypot submission without storing a lead or scheduling email", async () => {
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     for (const hpField of ["https://spam.example", "   "]) {
-      const result = await t.mutation(api.leads.submitLead, {
+      const result = await t.mutation(api.leads.submitLead, makeLeadInput({
         name: "Bot",
         email: "not-an-email",
         description: "",
         hp_field: hpField,
-      clientToken: CLIENT_A,
-      });
+      }));
       expect(result).toEqual({ success: true });
     }
-    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    const leads = await listLeads(t);
     const limits = await t.run(async (ctx) => ctx.db.query("contactRateLimits").collect());
-    const scheduled = await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    const scheduled = await listScheduledFunctions(t);
     expect(leads).toHaveLength(0);
     expect(limits).toHaveLength(0);
     expect(scheduled).toHaveLength(0);
@@ -474,59 +418,52 @@ describe("submitLead", () => {
 
   it("does not let one client flood block a different client", async () => {
     expect(CLIENT_RATE_LIMIT_MAX_SUBMISSIONS).toBeLessThan(GLOBAL_RATE_LIMIT_MAX_SUBMISSIONS);
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     for (let i = 0; i < CLIENT_RATE_LIMIT_MAX_SUBMISSIONS; i++) {
-      await t.mutation(api.leads.submitLead, {
+      await t.mutation(api.leads.submitLead, makeLeadInput({
         name: "Client A",
         email: `flood-a-${i}@example.com`,
         description: "Flood.",
-      clientToken: CLIENT_A,
-      });
+      }));
     }
     await expect(
-      t.mutation(api.leads.submitLead, {
+      t.mutation(api.leads.submitLead, makeLeadInput({
         name: "Client A",
         email: "flood-a-extra@example.com",
         description: "Flood.",
-      clientToken: CLIENT_A,
-      }),
+      })),
     ).rejects.toThrow(CLIENT_RATE_LIMIT_ERROR);
     await expect(
-      t.mutation(api.leads.submitLead, {
+      t.mutation(api.leads.submitLead, makeLeadInput({
         name: "Client B",
         email: "flood-b@example.com",
         description: "Still open.",
         clientToken: CLIENT_B,
-      }),
+      })),
     ).resolves.toEqual({ success: true });
-    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    const leads = await listLeads(t);
     expect(leads).toHaveLength(CLIENT_RATE_LIMIT_MAX_SUBMISSIONS + 1);
     expect(leads.some((lead) => lead.email === "flood-b@example.com")).toBe(true);
   });
 
   it("removes expired rate-limit keys without deleting active keys or submitted leads", async () => {
     vi.useFakeTimers();
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const cutoff = Date.now() - 10 * 60 * 1000;
     await t.run(async (ctx) => {
       for (const createdAt of [cutoff - 1, cutoff, cutoff + 1]) {
         await ctx.db.insert("contactRateLimits", { clientKey: "fixture", createdAt });
       }
     });
-    await t.mutation(api.leads.submitLead, {
-      name: "Jane",
-      email: "jane@example.com",
-      description: "Valid description.",
-      clientToken: CLIENT_A,
-    });
+    await t.mutation(api.leads.submitLead, makeLeadInput());
     await t.mutation(internal.leads.purgeExpiredContactRateLimits, {});
     const limits = await t.run((ctx) => ctx.db.query("contactRateLimits").collect());
     expect(limits.map((row) => row.createdAt)).toEqual([cutoff + 1, Date.now()]);
-    expect(await t.run((ctx) => ctx.db.query("leads").collect())).toHaveLength(1);
+    expect(await listLeads(t)).toHaveLength(1);
   });
 
   it("rejects a submission that has no client IP and no valid client token", async () => {
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     await expect(
       t.mutation(api.leads.submitLead, {
         name: "Jane",
@@ -534,7 +471,7 @@ describe("submitLead", () => {
         description: "Valid description.",
       }),
     ).rejects.toThrow(CONTACT_LEAD_VALIDATION_ERROR);
-    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    const leads = await listLeads(t);
     expect(leads).toHaveLength(0);
   });
 });
@@ -662,7 +599,7 @@ describe("contact email notification", () => {
     vi.stubGlobal("fetch", fetchSpy);
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { leadId: _leadId, ...fields } = lead;
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const id = await t.run(async (ctx) =>
       ctx.db.insert("leads", {
         ...fields,
@@ -899,11 +836,9 @@ describe("email notification retry state", () => {
   });
 
   it("claims stale pending leads and schedules retries atomically in one transaction", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const staleUpdatedAt = now.getTime() - 6 * 60 * 1000;
     const leadId = await t.run(async (ctx) =>
       ctx.db.insert("leads", {
@@ -920,16 +855,12 @@ describe("email notification retry state", () => {
       internal.leads.claimStaleEmailNotificationRetries,
       { cutoff: now.getTime() - 5 * 60 * 1000 },
     );
-    const scheduledAfterFirst = await t.run(async (ctx) =>
-      ctx.db.system.query("_scheduled_functions").collect(),
-    );
+    const scheduledAfterFirst = await listScheduledFunctions(t);
     const second = await t.mutation(
       internal.leads.claimStaleEmailNotificationRetries,
       { cutoff: now.getTime() - 5 * 60 * 1000 },
     );
-    const scheduledAfterSecond = await t.run(async (ctx) =>
-      ctx.db.system.query("_scheduled_functions").collect(),
-    );
+    const scheduledAfterSecond = await listScheduledFunctions(t);
 
     expect(first).toEqual({ retriedCount: 1 });
     expect(second).toEqual({ retriedCount: 0 });
@@ -951,11 +882,9 @@ describe("email notification retry state", () => {
   });
 
   it("claiming an individual attempt prevents duplicate sends", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const leadId = await t.run(async (ctx) =>
       ctx.db.insert("leads", {
         name: "Send Once",
@@ -983,11 +912,9 @@ describe("email notification retry state", () => {
   });
 
   it("reclaims stale retrying leads that were claimed but not scheduled", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const staleUpdatedAt = now.getTime() - 6 * 60 * 1000;
     const leadId = await t.run(async (ctx) =>
       ctx.db.insert("leads", {
@@ -1004,9 +931,7 @@ describe("email notification retry state", () => {
       internal.leads.claimStaleEmailNotificationRetries,
       { cutoff: now.getTime() - 5 * 60 * 1000 },
     );
-    const scheduled = await t.run(async (ctx) =>
-      ctx.db.system.query("_scheduled_functions").collect(),
-    );
+    const scheduled = await listScheduledFunctions(t);
 
     expect(claimed).toEqual({ retriedCount: 1 });
     expect(scheduled).toHaveLength(1);
@@ -1015,11 +940,9 @@ describe("email notification retry state", () => {
   });
 
   it("reclaims stale sending leads that timed out", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const staleUpdatedAt = now.getTime() - 6 * 60 * 1000;
     const leadId = await t.run(async (ctx) =>
       ctx.db.insert("leads", {
@@ -1036,9 +959,7 @@ describe("email notification retry state", () => {
       internal.leads.claimStaleEmailNotificationRetries,
       { cutoff: now.getTime() - 5 * 60 * 1000 },
     );
-    const scheduled = await t.run(async (ctx) =>
-      ctx.db.system.query("_scheduled_functions").collect(),
-    );
+    const scheduled = await listScheduledFunctions(t);
 
     expect(claimed).toEqual({ retriedCount: 1 });
     expect(scheduled).toHaveLength(1);
@@ -1049,11 +970,9 @@ describe("email notification retry state", () => {
   });
 
   it("keeps transient Resend responses retryable as pending", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const leadId = await t.run(async (ctx) =>
       ctx.db.insert("leads", {
         name: "Transient",
@@ -1080,11 +999,9 @@ describe("email notification retry state", () => {
   });
 
   it("stops claiming a lead after three cron retries and uses resend_error", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const staleUpdatedAt = now.getTime() - 6 * 60 * 1000;
     const leadId = await t.run(async (ctx) =>
       ctx.db.insert("leads", {
@@ -1103,9 +1020,7 @@ describe("email notification retry state", () => {
         cutoff,
       });
       expect(claimed).toEqual({ retriedCount: 1 });
-      const scheduled = await t.run(async (ctx) =>
-        ctx.db.system.query("_scheduled_functions").collect(),
-      );
+      const scheduled = await listScheduledFunctions(t);
       expect(scheduled).toHaveLength(attempt);
       expect(scheduled[attempt - 1].args).toEqual([expect.objectContaining({ leadId })]);
       const afterClaim = await t.run(async (ctx) => ctx.db.get(leadId));
@@ -1128,7 +1043,7 @@ describe("email notification retry state", () => {
     expect(lead?.emailNotificationError).toBe("Gave up after 3 email retries.");
     expect(lead?.emailNotificationError).not.toContain("Email notification retry claimed.");
     expect(
-      await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect()),
+      await listScheduledFunctions(t),
     ).toHaveLength(3);
 
     const secondPass = await t.mutation(internal.leads.claimStaleEmailNotificationRetries, {
@@ -1136,16 +1051,14 @@ describe("email notification retry state", () => {
     });
     expect(secondPass).toEqual({ retriedCount: 0 });
     expect(
-      await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect()),
+      await listScheduledFunctions(t),
     ).toHaveLength(3);
   });
 
   it("exhausts a hung sending reclaim against the same retry cap", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const staleUpdatedAt = now.getTime() - 6 * 60 * 1000;
     const leadId = await t.run(async (ctx) =>
       ctx.db.insert("leads", {
@@ -1163,9 +1076,7 @@ describe("email notification retry state", () => {
       cutoff: now.getTime() - 5 * 60 * 1000,
     });
     expect(claimed).toEqual({ retriedCount: 0 });
-    const scheduled = await t.run(async (ctx) =>
-      ctx.db.system.query("_scheduled_functions").collect(),
-    );
+    const scheduled = await listScheduledFunctions(t);
     expect(scheduled).toHaveLength(0);
     const lead = await t.run(async (ctx) => ctx.db.get(leadId));
     expect(lead?.emailNotificationStatus).toBe("resend_error");
@@ -1173,11 +1084,9 @@ describe("email notification retry state", () => {
   });
 
   it("reclaims a hung sending lead under the cap and increments the count", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const staleUpdatedAt = now.getTime() - 6 * 60 * 1000;
     const leadId = await t.run(async (ctx) =>
       ctx.db.insert("leads", {
@@ -1195,9 +1104,7 @@ describe("email notification retry state", () => {
       cutoff: now.getTime() - 5 * 60 * 1000,
     });
     expect(claimed).toEqual({ retriedCount: 1 });
-    const scheduled = await t.run(async (ctx) =>
-      ctx.db.system.query("_scheduled_functions").collect(),
-    );
+    const scheduled = await listScheduledFunctions(t);
     expect(scheduled).toHaveLength(1);
     expect(scheduled[0].args).toEqual([expect.objectContaining({ leadId })]);
     const underCap = await t.run(async (ctx) => ctx.db.get(leadId));
@@ -1206,11 +1113,9 @@ describe("email notification retry state", () => {
   });
 
   it("keeps the retry count when a transient bounce returns the row to pending", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const staleUpdatedAt = now.getTime() - 6 * 60 * 1000;
     const leadId = await t.run(async (ctx) =>
       ctx.db.insert("leads", {
@@ -1245,11 +1150,9 @@ describe("email notification retry state", () => {
   });
 
   it("does not increment the retry count on an individual send claim", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const leadId = await t.run(async (ctx) =>
       ctx.db.insert("leads", {
         name: "Send Claim",
@@ -1272,11 +1175,9 @@ describe("email notification retry state", () => {
   });
 
   it("does not claim terminal email statuses even with a zero retry count", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const staleUpdatedAt = now.getTime() - 6 * 60 * 1000;
     await t.run(async (ctx) => {
       for (const status of ["sent", "missing_api_key", "resend_error", "unexpected_error"] as const) {
@@ -1297,16 +1198,14 @@ describe("email notification retry state", () => {
     });
     expect(claimed).toEqual({ retriedCount: 0 });
     expect(
-      await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect()),
+      await listScheduledFunctions(t),
     ).toHaveLength(0);
   });
 
   it("retries uncapped leads in a mixed batch and exhausts the capped one", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const staleUpdatedAt = now.getTime() - 6 * 60 * 1000;
     const [freshId, exhaustedId] = await t.run(async (ctx) => {
       const fresh = await ctx.db.insert("leads", {
@@ -1333,9 +1232,7 @@ describe("email notification retry state", () => {
       cutoff: now.getTime() - 5 * 60 * 1000,
     });
     expect(claimed).toEqual({ retriedCount: 1 });
-    const scheduled = await t.run(async (ctx) =>
-      ctx.db.system.query("_scheduled_functions").collect(),
-    );
+    const scheduled = await listScheduledFunctions(t);
     expect(scheduled).toHaveLength(1);
     expect(scheduled[0].args).toEqual([expect.objectContaining({ leadId: freshId })]);
     const exhausted = await t.run(async (ctx) => ctx.db.get(exhaustedId));
@@ -1343,11 +1240,9 @@ describe("email notification retry state", () => {
   });
 
   it("fences stale attempt writes against sent, newer sending, retrying, and resend_error states", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const staleToken = now.getTime();
 
     const cases = [
@@ -1386,9 +1281,7 @@ describe("email notification retry state", () => {
   });
 
   it("prevents a stalled sendContactEmail attempt from overwriting a newer sent result", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
     vi.stubEnv("RESEND_API_KEY", "test-key");
     vi.stubEnv("RESEND_FROM_EMAIL", "Portfolio Contact <hello@vivekapatel.com>");
 
@@ -1413,7 +1306,7 @@ describe("email notification retry state", () => {
       }),
     );
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const leadId = await t.run(async (ctx) =>
       ctx.db.insert("leads", {
         name: "Race Condition",
@@ -1452,11 +1345,9 @@ describe("email notification retry state", () => {
   });
 
   it("advances retry timestamps monotonically even when given an explicit future cutoff", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const aheadUpdatedAt = now.getTime() + 5_000;
     const leadId = await t.run(async (ctx) =>
       ctx.db.insert("leads", {
@@ -1480,11 +1371,9 @@ describe("email notification retry state", () => {
   });
 
   it("uses the default stale cutoff when called with {} and schedules nothing for exhausted leads", async () => {
-    const now = new Date("2026-06-15T12:00:00.000Z");
-    vi.useFakeTimers();
-    vi.setSystemTime(now);
+    const now = freezeClock();
 
-    const t = convexTest(schema, modules);
+    const t = createTestContext();
     const staleTime = now.getTime() - 6 * 60 * 1000;
     const freshTime = now.getTime() - 4 * 60 * 1000;
 
@@ -1523,9 +1412,7 @@ describe("email notification retry state", () => {
     expect(first).toEqual({ retriedCount: 1 });
     expect(second).toEqual({ retriedCount: 0 });
 
-    const scheduled = await t.run(async (ctx) =>
-      ctx.db.system.query("_scheduled_functions").collect(),
-    );
+    const scheduled = await listScheduledFunctions(t);
     expect(scheduled).toHaveLength(1);
     expect(scheduled[0].name).toContain("sendContactEmail");
     expect(scheduled[0].args).toEqual([expect.objectContaining({ leadId: staleLeadId })]);

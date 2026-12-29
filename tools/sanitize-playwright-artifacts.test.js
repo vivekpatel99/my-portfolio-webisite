@@ -23,19 +23,47 @@ async function temporaryPaths() {
   };
 }
 
+async function loadFixtureReport(mutate = () => {}) {
+  const report = JSON.parse(await readFile(fixturePath, 'utf8'));
+  mutate(report.suites[0]);
+  return report;
+}
+
+function retargetSuite(file, projectName) {
+  return (suite) => {
+    suite.file = file;
+    suite.specs[0].file = file;
+    if (projectName) suite.specs[0].tests[0].projectName = projectName;
+  };
+}
+
+async function readStagedArtifacts(paths) {
+  const [summaryText, failuresText] = await Promise.all([paths.summary, paths.failureResults]
+    .map((candidate) => readFile(candidate, 'utf8')));
+  return {
+    summary: JSON.parse(summaryText),
+    failures: JSON.parse(failuresText),
+    serialized: `${summaryText}${failuresText}`,
+  };
+}
+
+async function sanitizeFixtureReport(mutate) {
+  const paths = await temporaryPaths();
+  await writeFile(paths.rawReport, JSON.stringify(await loadFixtureReport(mutate)), 'utf8');
+  const result = await sanitizePlaywrightArtifacts({ paths });
+  const staged = await validateStagedArtifacts({ paths });
+  expect(staged).toEqual({ summary: result.summary, failureResults: result.failureResults });
+  return { paths, result, staged };
+}
+
 afterEach(async () => {
   await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
 describe('sanitized Playwright QA artifacts', () => {
   it('reconstructs only bounded, allowlisted result fields from a hostile raw report', async () => {
-    const paths = await temporaryPaths();
-    await writeFile(paths.rawReport, await readFile(fixturePath, 'utf8'), 'utf8');
-
-    const result = await sanitizePlaywrightArtifacts({ paths });
-    const summary = JSON.parse(await readFile(paths.summary, 'utf8'));
-    const failures = JSON.parse(await readFile(paths.failureResults, 'utf8'));
-    const serialized = `${JSON.stringify(summary)}${JSON.stringify(failures)}`;
+    const { paths, result } = await sanitizeFixtureReport();
+    const { summary, failures, serialized } = await readStagedArtifacts(paths);
 
     expect(result.created).toBe(true);
     expect(summary).toEqual({
@@ -72,19 +100,9 @@ describe('sanitized Playwright QA artifacts', () => {
     'preview-webkit-desktop',
     'preview-webkit-mobile',
   ])('reconstructs and validates a bounded hero OCR labels failure for %s', async (projectName) => {
-    const paths = await temporaryPaths();
-    const report = JSON.parse(await readFile(fixturePath, 'utf8'));
-    const suite = report.suites[0];
-    suite.file = 'qa-hero-ocr-labels.spec.js';
-    suite.specs[0].file = 'qa-hero-ocr-labels.spec.js';
-    suite.specs[0].tests[0].projectName = projectName;
-    await writeFile(paths.rawReport, JSON.stringify(report), 'utf8');
+    const { paths, staged } = await sanitizeFixtureReport(retargetSuite('qa-hero-ocr-labels.spec.js', projectName));
+    const { serialized } = await readStagedArtifacts(paths);
 
-    const result = await sanitizePlaywrightArtifacts({ paths });
-    const staged = await validateStagedArtifacts({ paths });
-    const serialized = `${await readFile(paths.summary, 'utf8')}${await readFile(paths.failureResults, 'utf8')}`;
-
-    expect(staged).toEqual({ summary: result.summary, failureResults: result.failureResults });
     expect(staged.summary.suites).toEqual([{
       suite: 'hero-ocr-labels',
       projects: [{
@@ -137,11 +155,7 @@ describe('sanitized Playwright QA artifacts', () => {
 
   it.each(['preview-desktop', 'preview-mobile'])(
     'retains bounded cursor failures for %s without raw browser data', async (projectName) => {
-      const report = JSON.parse(await readFile(fixturePath, 'utf8'));
-      const suite = report.suites[0];
-      suite.file = 'qa-cursor.spec.js';
-      suite.specs[0].file = 'qa-cursor.spec.js';
-      suite.specs[0].tests[0].projectName = projectName;
+      const report = await loadFixtureReport(retargetSuite('qa-cursor.spec.js', projectName));
 
       const { summary, failureResults } = sanitizePlaywrightReport(report);
       expect(summary.runStatus).toBe('failed');
@@ -152,11 +166,7 @@ describe('sanitized Playwright QA artifacts', () => {
 
   it.each(['preview-webkit-desktop', 'preview-webkit-mobile'])(
     'retains bounded focus failures for %s without raw browser data', async (projectName) => {
-      const report = JSON.parse(await readFile(fixturePath, 'utf8'));
-      const suite = report.suites[0];
-      suite.file = 'qa-focus.spec.js';
-      suite.specs[0].file = 'qa-focus.spec.js';
-      suite.specs[0].tests[0].projectName = projectName;
+      const report = await loadFixtureReport(retargetSuite('qa-focus.spec.js', projectName));
 
       const { summary, failureResults } = sanitizePlaywrightReport(report);
       expect(summary.runStatus).toBe('failed');
@@ -167,16 +177,8 @@ describe('sanitized Playwright QA artifacts', () => {
 
   it.each(['preview-desktop', 'preview-mobile'])(
     'reconstructs a bounded testimonials failure for %s and passes staged validation', async (projectName) => {
-      const paths = await temporaryPaths();
-      const report = JSON.parse(await readFile(fixturePath, 'utf8'));
-      const suite = report.suites[0];
-      suite.file = 'qa-testimonials.spec.js';
-      suite.specs[0].file = 'qa-testimonials.spec.js';
-      suite.specs[0].tests[0].projectName = projectName;
-      await writeFile(paths.rawReport, JSON.stringify(report), 'utf8');
-
-      const result = await sanitizePlaywrightArtifacts({ paths });
-      const staged = `${await readFile(paths.summary, 'utf8')}${await readFile(paths.failureResults, 'utf8')}`;
+      const { paths, result } = await sanitizeFixtureReport(retargetSuite('qa-testimonials.spec.js', projectName));
+      const { serialized: staged } = await readStagedArtifacts(paths);
 
       expect(result.summary.suites).toEqual([{
         suite: 'testimonials-carousel',
@@ -210,17 +212,9 @@ describe('sanitized Playwright QA artifacts', () => {
 
   it.each(['preview-desktop', 'preview-mobile'])(
     'sanitizes route recovery failures for %s without raw browser data', async (projectName) => {
-      const paths = await temporaryPaths();
-      const report = JSON.parse(await readFile(fixturePath, 'utf8'));
-      const suite = report.suites[0];
-      suite.file = 'qa-route-recovery.spec.js';
-      suite.specs[0].file = 'qa-route-recovery.spec.js';
-      suite.specs[0].tests[0].projectName = projectName;
-      await writeFile(paths.rawReport, JSON.stringify(report), 'utf8');
-
-      await expect(sanitizePlaywrightArtifacts({ paths })).resolves.toMatchObject({ created: true });
-      const summary = JSON.parse(await readFile(paths.summary, 'utf8'));
-      const failures = JSON.parse(await readFile(paths.failureResults, 'utf8'));
+      const { paths, result } = await sanitizeFixtureReport(retargetSuite('qa-route-recovery.spec.js', projectName));
+      expect(result).toMatchObject({ created: true });
+      const { summary, failures } = await readStagedArtifacts(paths);
       expect(summary.runStatus).toBe('failed');
       expect(failures.failures[0]).toMatchObject({ suite: 'route-recovery', project: projectName });
       expect(JSON.stringify({ summary, failures })).not.toMatch(/QA_SECRET_SENTINEL|Injected title|raw stack|localStorage|trace\.zip/);
@@ -228,25 +222,18 @@ describe('sanitized Playwright QA artifacts', () => {
   );
 
   it('reconstructs a bounded hero-motion suite report without emitting hostile raw data', async () => {
-    const paths = await temporaryPaths();
-    const report = JSON.parse(await readFile(fixturePath, 'utf8'));
-    const suite = report.suites[0];
-    suite.file = 'qa-hero-motion.spec.js';
-    suite.title = 'QA_SECRET_SENTINEL hero title';
-    suite.specs[0].file = 'qa-hero-motion.spec.js';
-    suite.specs[0].tests[0].projectName = 'preview-mobile';
-    suite.specs[0].tests[0].results.push({
-      status: 'passed',
-      duration: 7.9,
-      error: { message: 'QA_SECRET_SENTINEL', stack: 'raw stack' },
-      attachments: [{ name: 'trace', path: 'trace.zip' }],
-      stdout: [{ text: 'localStorage QA_SECRET_SENTINEL' }],
+    const { paths } = await sanitizeFixtureReport((suite) => {
+      retargetSuite('qa-hero-motion.spec.js', 'preview-mobile')(suite);
+      suite.title = 'QA_SECRET_SENTINEL hero title';
+      suite.specs[0].tests[0].results.push({
+        status: 'passed',
+        duration: 7.9,
+        error: { message: 'QA_SECRET_SENTINEL', stack: 'raw stack' },
+        attachments: [{ name: 'trace', path: 'trace.zip' }],
+        stdout: [{ text: 'localStorage QA_SECRET_SENTINEL' }],
+      });
     });
-    await writeFile(paths.rawReport, JSON.stringify(report), 'utf8');
-
-    await sanitizePlaywrightArtifacts({ paths });
-    const summary = JSON.parse(await readFile(paths.summary, 'utf8'));
-    const failures = JSON.parse(await readFile(paths.failureResults, 'utf8'));
+    const { summary, failures } = await readStagedArtifacts(paths);
 
     expect(summary.suites).toEqual([{
       suite: 'hero-motion',
@@ -263,18 +250,12 @@ describe('sanitized Playwright QA artifacts', () => {
   });
 
   it('reconstructs and validates a bounded consent suite report without emitting hostile raw data', async () => {
-    const paths = await temporaryPaths();
-    const report = JSON.parse(await readFile(fixturePath, 'utf8'));
-    const suite = report.suites[0];
-    suite.file = 'qa-consent.spec.js';
-    suite.title = 'QA_SECRET_SENTINEL consent title';
-    suite.specs[0].file = 'qa-consent.spec.js';
-    await writeFile(paths.rawReport, JSON.stringify(report), 'utf8');
-
-    await expect(sanitizePlaywrightArtifacts({ paths })).resolves.toMatchObject({ created: true });
-    await validateStagedArtifacts({ paths });
-    const summary = JSON.parse(await readFile(paths.summary, 'utf8'));
-    const failures = JSON.parse(await readFile(paths.failureResults, 'utf8'));
+    const { paths, result } = await sanitizeFixtureReport((suite) => {
+      retargetSuite('qa-consent.spec.js')(suite);
+      suite.title = 'QA_SECRET_SENTINEL consent title';
+    });
+    expect(result).toMatchObject({ created: true });
+    const { summary, failures } = await readStagedArtifacts(paths);
 
     expect(summary.suites).toEqual([{
       suite: 'consent',
@@ -356,9 +337,7 @@ describe('sanitized Playwright QA artifacts', () => {
   it.each(['.env', 'storage-state.json', 'video.webm', 'trace.zip', 'raw.log', 'source.js', 'screenshot.png'])(
     'rejects unexpected staged file %s',
     async (unexpectedName) => {
-      const paths = await temporaryPaths();
-      await writeFile(paths.rawReport, await readFile(fixturePath, 'utf8'), 'utf8');
-      await sanitizePlaywrightArtifacts({ paths });
+      const { paths } = await sanitizeFixtureReport();
       await writeFile(path.join(paths.outputDirectory, unexpectedName), 'QA_SECRET_SENTINEL', 'utf8');
 
       await expect(validateStagedArtifacts({ paths })).rejects.toThrow('unexpected file');
@@ -373,10 +352,8 @@ describe('sanitized Playwright QA artifacts', () => {
   });
 
   it('rejects a tampered reconstructed document before upload', async () => {
-    const paths = await temporaryPaths();
-    await writeFile(paths.rawReport, await readFile(fixturePath, 'utf8'), 'utf8');
-    await sanitizePlaywrightArtifacts({ paths });
-    const summary = JSON.parse(await readFile(paths.summary, 'utf8'));
+    const { paths } = await sanitizeFixtureReport();
+    const { summary } = await readStagedArtifacts(paths);
     summary.untrustedTitle = 'QA_SECRET_SENTINEL';
     await writeFile(paths.summary, JSON.stringify(summary), 'utf8');
 
@@ -389,11 +366,8 @@ describe('sanitized Playwright QA artifacts', () => {
     ['a failure result for an absent profile', (_summary, failures) => { failures.failures[0].project = 'preview-mobile'; }],
     ['a missing failure result', (_summary, failures) => { failures.failures = []; }],
   ])('rejects schema-valid tampering: %s', async (_description, tamper) => {
-    const paths = await temporaryPaths();
-    await writeFile(paths.rawReport, await readFile(fixturePath, 'utf8'), 'utf8');
-    await sanitizePlaywrightArtifacts({ paths });
-    const summary = JSON.parse(await readFile(paths.summary, 'utf8'));
-    const failures = JSON.parse(await readFile(paths.failureResults, 'utf8'));
+    const { paths } = await sanitizeFixtureReport();
+    const { summary, failures } = await readStagedArtifacts(paths);
     tamper(summary, failures);
     await Promise.all([
       writeFile(paths.summary, JSON.stringify(summary), 'utf8'),
@@ -404,11 +378,8 @@ describe('sanitized Playwright QA artifacts', () => {
   });
 
   it('rejects duplicate schema-valid failure attempts even when counts are adjusted', async () => {
-    const paths = await temporaryPaths();
-    await writeFile(paths.rawReport, await readFile(fixturePath, 'utf8'), 'utf8');
-    await sanitizePlaywrightArtifacts({ paths });
-    const summary = JSON.parse(await readFile(paths.summary, 'utf8'));
-    const failures = JSON.parse(await readFile(paths.failureResults, 'utf8'));
+    const { paths } = await sanitizeFixtureReport();
+    const { summary, failures } = await readStagedArtifacts(paths);
     summary.totalAttempts.failed = 2;
     summary.suites[0].projects[0].attempts.failed = 2;
     failures.failures.push({ ...failures.failures[0], durationMs: 12 });

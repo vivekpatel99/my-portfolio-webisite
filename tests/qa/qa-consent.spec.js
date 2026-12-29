@@ -118,6 +118,12 @@ for (const width of WIDTHS) {
       expect(offsets.Reject).toBe(0);
     });
 
+    test('initial homepage banner Options reveals the Analytics preference', async ({ page }) => {
+      await page.goto('/');
+      await dialogOf(page).getByRole('button', { name: /options/i }).click({ timeout: 5000 });
+      await expect(page.getByLabel(/^Analytics$/i)).toBeVisible();
+    });
+
     test('close and Save with analytics off leave no spacer', async ({ page }) => {
       await page.goto('/contact');
       await dialogOf(page).getByRole('button', { name: /close cookie consent/i }).click({ timeout: 5000 });

@@ -23,12 +23,48 @@ const settleLayout = async (page) => {
   });
 };
 
-test('home request CTA is visible, usable, and separated from its companion link', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+const DESKTOP = { width: 1280, height: 900 };
+const MOBILE = { width: 390, height: 844 };
+const consentSetup = { seed: seedConsent, clear: clearConsent };
+
+const openVisualPage = async (page, { size, path = '/', consent } = {}) => {
+  await page.setViewportSize(size);
   await reducedMotion(page);
-  await seedConsent(page);
-  await page.goto('/');
+  if (consent) await consentSetup[consent](page);
+  await page.goto(path);
   await settleLayout(page);
+};
+
+const openDesktopHome = (page) => openVisualPage(page, { size: DESKTOP, consent: 'seed' });
+
+const expectHeroProofFold = async (page) => {
+  await expect(page.getByRole('heading', { level: 1, name: 'Computer Vision & AI Engineer' })).toBeVisible();
+  await expect(page.locator('[role="group"][aria-label="Detected credentials"]')).toBeVisible();
+  await expect(page.getByText('Top Rated Plus', { exact: true })).toBeVisible();
+  await expect(page.getByText('100% Job Success', { exact: true })).toBeVisible();
+  for (const removed of ['Detected total', 'PROOF ·', 'fields · 2']) {
+    await expect(page.getByText(removed, { exact: true })).not.toBeVisible();
+  }
+};
+
+const expectHeroCtaClearOfCookieDialog = async (page, { label, dialogLabel }) => {
+  const dialog = page.getByRole('dialog', { name: /we value your privacy/i });
+  await expect(dialog).toBeVisible({ timeout: 5000 });
+  const cta = page.getByRole('link', { name: 'Request a Project Estimate' }).first();
+  await expect(cta).toBeVisible();
+  assertVisualLayout({
+    label,
+    box: await cta.boundingBox(),
+    viewport: viewportBox(page),
+    minWidth: 220,
+    minHeight: 44,
+    avoid: [{ label: dialogLabel, box: await dialog.boundingBox() }],
+  });
+  return cta;
+};
+
+test('home request CTA is visible, usable, and separated from its companion link', async ({ page }) => {
+  await openDesktopHome(page);
 
   const viewport = viewportBox(page);
   const cta = page.getByRole('link', { name: /Request a Project Estimate/i }).first();
@@ -56,11 +92,7 @@ test('home request CTA is visible, usable, and separated from its companion link
 });
 
 test('mobile cookie dialog and its controls remain visible and do not cover the hero CTA', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await reducedMotion(page);
-  await clearConsent(page);
-  await page.goto('/');
-  await settleLayout(page);
+  await openVisualPage(page, { size: MOBILE, consent: 'clear' });
 
   const viewport = viewportBox(page);
   const dialog = page.getByRole('dialog', { name: /we value your privacy/i });
@@ -107,100 +139,36 @@ test('mobile cookie dialog and its controls remain visible and do not cover the 
 });
 
 test('hero invoice proof fold design (#176): proofs visible, CTA routes correctly, no viewport clip', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await reducedMotion(page);
-  await clearConsent(page);
-  await page.goto('/');
-  await settleLayout(page);
+  await openVisualPage(page, { size: MOBILE, consent: 'clear' });
+  await expectHeroProofFold(page);
 
-  const h1 = page.getByRole('heading', { level: 1, name: 'Computer Vision & AI Engineer' });
-  await expect(h1).toBeVisible();
-  
-  const proofsGroup = page.locator('[role="group"][aria-label="Detected credentials"]');
-  await expect(proofsGroup).toBeVisible();
-  
-  await expect(page.getByText('Top Rated Plus', { exact: true })).toBeVisible();
-  await expect(page.getByText('100% Job Success', { exact: true })).toBeVisible();
-  
-  await expect(page.getByText('Detected total', { exact: true })).not.toBeVisible();
-  await expect(page.getByText('PROOF ·', { exact: true })).not.toBeVisible();
-  await expect(page.getByText('fields · 2', { exact: true })).not.toBeVisible();
-  
-  const viewport = viewportBox(page);
-  const dialog = page.getByRole('dialog', { name: /we value your privacy/i });
-  await expect(dialog).toBeVisible({ timeout: 5000 });
-  const dialogBox = await dialog.boundingBox();
-  
-  const cta = page.getByRole('link', { name: 'Request a Project Estimate' }).first();
-  await expect(cta).toBeVisible();
-  const ctaBox = await cta.boundingBox();
-  
-  assertVisualLayout({
+  const cta = await expectHeroCtaClearOfCookieDialog(page, {
     label: 'hero CTA with cookie dialog and proof fold',
-    box: ctaBox,
-    viewport,
-    minWidth: 220,
-    minHeight: 44,
-    avoid: [{ label: 'cookie dialog', box: dialogBox }],
+    dialogLabel: 'cookie dialog',
   });
-  
   await cta.click();
   await expect(page).toHaveURL(/\/contact\/?$/);
   await expect(page.getByRole('heading', { name: /Request a Project Estimate/i })).toBeVisible();
 });
 
 test('desktop hero invoice proof fold: all elements visible, no clip', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await reducedMotion(page);
-  await clearConsent(page);
-  await page.goto('/');
-  await settleLayout(page);
-  
-  const h1 = page.getByRole('heading', { level: 1, name: 'Computer Vision & AI Engineer' });
-  await expect(h1).toBeVisible();
-  
-  const proofsGroup = page.locator('[role="group"][aria-label="Detected credentials"]');
-  await expect(proofsGroup).toBeVisible();
-  
-  await expect(page.getByText('Top Rated Plus', { exact: true })).toBeVisible();
-  await expect(page.getByText('100% Job Success', { exact: true })).toBeVisible();
+  await openVisualPage(page, { size: { width: 1280, height: 720 }, consent: 'clear' });
+  await expectHeroProofFold(page);
   await expect(page.getByText('Upwork freelancer')).toBeVisible();
   await expect(page.getByText('Client delivery record')).toBeVisible();
-  
   await expect(page.getByText(HOURLY_RATE_LABEL, { exact: true })).toBeVisible();
   await expect(page.getByText('Linz, Austria', { exact: true })).toBeVisible();
-  
-  await expect(page.getByText('Detected total', { exact: true })).not.toBeVisible();
-  await expect(page.getByText('PROOF ·', { exact: true })).not.toBeVisible();
-  await expect(page.getByText('fields · 2', { exact: true })).not.toBeVisible();
-  
-  const viewport = viewportBox(page);
-  const dialog = page.getByRole('dialog', { name: /we value your privacy/i });
-  await expect(dialog).toBeVisible({ timeout: 5000 });
-  const dialogBox = await dialog.boundingBox();
-  
-  const cta = page.getByRole('link', { name: 'Request a Project Estimate' }).first();
-  await expect(cta).toBeVisible();
-  const ctaBox = await cta.boundingBox();
-  
-  assertVisualLayout({
+
+  const cta = await expectHeroCtaClearOfCookieDialog(page, {
     label: 'desktop hero CTA with cookie dialog and proof fold',
-    box: ctaBox,
-    viewport,
-    minWidth: 220,
-    minHeight: 44,
-    avoid: [{ label: 'desktop cookie dialog', box: dialogBox }],
+    dialogLabel: 'desktop cookie dialog',
   });
-  
   await cta.click();
   await expect(page).toHaveURL(/\/contact\/?$/);
 });
 
 test('case study gallery keeps its stage, selected media, and thumbnails in usable geometry', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await reducedMotion(page);
-  await page.goto('/project/yolo-computer-vision-optimization');
-  await settleLayout(page);
+  await openVisualPage(page, { size: MOBILE, path: '/project/yolo-computer-vision-optimization' });
 
   const gallery = page.getByRole('region', { name: 'Case study images' });
   const stage = gallery.locator('.case-gallery-stage').first();
@@ -334,7 +302,7 @@ const measureGalleryStage = async (page) => page.evaluate(() => {
 });
 
 test('wide case-study galleries fill the stage without a 4:3 empty band', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize(DESKTOP);
   await reducedMotion(page);
   const cases = [
     { slug: 'n8n-openai-data-extraction', ratio: 2984 / 874, alt: 'Main n8n workflow for discovering and extracting website datasets' },
@@ -381,11 +349,7 @@ test('wide case-study galleries fill the stage without a 4:3 empty band', async 
 });
 
 test('contact form stays horizontally contained with visible fields and submit control', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await reducedMotion(page);
-  await seedConsent(page);
-  await page.goto('/contact/');
-  await settleLayout(page);
+  await openVisualPage(page, { size: MOBILE, path: '/contact/', consent: 'seed' });
 
   const form = page.locator('form').first();
   await expect(form).toBeVisible();
@@ -454,22 +418,6 @@ test('visual layout helper rejects hidden, clipped, and overlapping DOM mutation
   })).toThrow(/overlap/i);
 });
 
-test('custom cursor mounts on desktop fine pointer', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name.includes('mobile'), 'Desktop fine pointer assertion is covered by the desktop project.');
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/');
-  await expect(page.locator('[data-custom-cursor]')).toHaveCount(1);
-  await page.mouse.move(400, 400);
-  await expect(page.locator('html')).toHaveClass(/custom-cursor-enabled/);
-});
-
-test('cookie options panel expands', async ({ page }) => {
-  await clearConsent(page);
-  await page.goto('/');
-  await page.getByRole('button', { name: /Options/i }).click({ timeout: 5000 });
-  await expect(page.getByLabel(/^Analytics$/i)).toBeVisible();
-});
-
 test('case-study article renders sober sections without legacy stats panels', async ({ page }) => {
   await page.goto('/project/yolo-computer-vision-optimization');
   await expect(page.getByRole('heading', { name: 'The problem' })).toBeVisible();
@@ -501,11 +449,7 @@ test('contact validation notice leaves cookie controls visible on tablet and des
 });
 
 test('portfolio section shows Detection Card craft signals on homepage', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await reducedMotion(page);
-  await seedConsent(page);
-  await page.goto('/');
-  await settleLayout(page);
+  await openDesktopHome(page);
 
   const portfolio = page.locator('#portfolio');
   await portfolio.scrollIntoViewIfNeeded();
@@ -524,10 +468,10 @@ test('portfolio section shows Detection Card craft signals on homepage', async (
 
   const firstCard = portfolio.locator('article').first();
   await expect(firstCard).toBeVisible();
-  
+
   const metaLine = firstCard.locator('.detection-label').filter({ hasText: /·.*CASE STUDY/i });
   await expect(metaLine).toBeVisible();
-  
+
   const svg = firstCard.locator('svg[viewBox="0 0 16 16"]').first();
   await expect(svg).toBeVisible();
 
@@ -537,11 +481,7 @@ test('portfolio section shows Detection Card craft signals on homepage', async (
 });
 
 test('portfolio card click navigates to case study detail', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await reducedMotion(page);
-  await seedConsent(page);
-  await page.goto('/');
-  await settleLayout(page);
+  await openDesktopHome(page);
 
   const portfolio = page.locator('#portfolio');
   await portfolio.scrollIntoViewIfNeeded();

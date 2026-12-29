@@ -23,6 +23,25 @@ vi.mock('framer-motion', () => {
   return { AnimatePresence: ({ children }) => <>{children}</>, motion };
 });
 
+const LocationProbe = () => {
+  const location = useLocation();
+  return <output data-testid="location">{`${location.pathname}${location.hash}`}</output>;
+};
+const menuToggle = () => screen.getByRole('button', { name: 'Toggle navigation menu' });
+
+function renderHeader(initialEntries = ['/'], children = null) {
+  return render(
+    <MemoryRouter initialEntries={initialEntries}>
+      <Header />
+      {children}
+    </MemoryRouter>,
+  );
+}
+
+async function openMobileDrawer(user) {
+  await user.click(menuToggle());
+}
+
 describe('Header', () => {
   afterEach(cleanup);
 
@@ -44,14 +63,14 @@ describe('Header', () => {
     ['/contact/#about', null, null],
   ])('exposes the current destination in the bar and drawer at %s', async (path, selectedName, current) => {
     const user = userEvent.setup();
-    render(<MemoryRouter initialEntries={[path]}><Header /></MemoryRouter>);
+    renderHeader([path]);
     const barLinks = within(screen.getByRole('navigation')).getAllByRole('link');
     expect(barLinks).toHaveLength(4);
     barLinks.forEach((link) => {
       expect(link.getAttribute('aria-current')).toBe(link.textContent === selectedName ? current : null);
     });
 
-    await user.click(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    await openMobileDrawer(user);
     const drawerLinks = within(within(screen.getByRole('dialog')).getByRole('navigation')).getAllByRole('link');
     expect(drawerLinks).toHaveLength(4);
     drawerLinks.forEach((link) => {
@@ -61,25 +80,21 @@ describe('Header', () => {
 
   it('updates hash selection after navigation and closes the drawer on the next selected destination', async () => {
     const user = userEvent.setup();
-    const LocationProbe = () => {
-      const location = useLocation();
-      return <output data-testid="location">{`${location.pathname}${location.hash}`}</output>;
-    };
-    render(<MemoryRouter initialEntries={['/case-studies/']}><Header /><LocationProbe /></MemoryRouter>);
+    renderHeader(['/case-studies/'], <LocationProbe />);
     const bar = within(screen.getByRole('navigation'));
     await user.click(bar.getByRole('link', { name: 'About' }));
     expect(screen.getByTestId('location').textContent).toBe('/#about');
     expect(bar.getByRole('link', { name: 'About' }).getAttribute('aria-current')).toBe('location');
     expect(bar.getByRole('link', { name: 'Case Studies' }).hasAttribute('aria-current')).toBe(false);
 
-    await user.click(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    await openMobileDrawer(user);
     const drawer = within(screen.getByRole('dialog'));
     await user.click(drawer.getByRole('link', { name: 'Services' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByTestId('location').textContent).toBe('/#services');
     expect(bar.getByRole('link', { name: 'Services' }).getAttribute('aria-current')).toBe('location');
     expect(bar.getByRole('link', { name: 'About' }).hasAttribute('aria-current')).toBe(false);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    expect(document.activeElement).toBe(menuToggle());
   });
 
   it('closes the mobile menu at the desktop breakpoint and restores focus to a visible control', async () => {
@@ -99,15 +114,14 @@ describe('Header', () => {
       query === desktopQuery.media ? desktopQuery : { matches: false }
     ));
 
-    render(
-      <MemoryRouter>
-        <Header />
+    renderHeader(['/'], (
+      <>
         <main id="main-content"><button type="button">Main action</button></main>
         <footer id="site-footer"><a href="/privacy">Privacy</a></footer>
-      </MemoryRouter>,
-    );
+      </>
+    ));
 
-    await user.click(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    await openMobileDrawer(user);
     expect(screen.getByRole('dialog', { name: 'Navigation menu' })).toBeTruthy();
     expect(document.getElementById('main-content').hasAttribute('inert')).toBe(true);
 
@@ -127,17 +141,16 @@ describe('Header', () => {
   it('isolates the site footer without adding modal attributes to a nested content footer', async () => {
     const user = userEvent.setup();
 
-    render(
-      <MemoryRouter>
-        <Header />
+    renderHeader(['/'], (
+      <>
         <main id="main-content">
           <article><footer data-testid="content-footer">Attribution</footer></article>
         </main>
         <footer id="site-footer" data-testid="site-footer">Site links</footer>
-      </MemoryRouter>,
-    );
+      </>
+    ));
 
-    await user.click(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    await openMobileDrawer(user);
 
     const contentFooter = screen.getByTestId('content-footer');
     const siteFooter = screen.getByTestId('site-footer');
@@ -162,7 +175,7 @@ describe('Header', () => {
     const main = document.getElementById('main-content');
     const siteFooter = document.getElementById('site-footer');
     siteFooter.setAttribute('aria-hidden', 'false');
-    await user.click(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    await openMobileDrawer(user);
     expect(main.hasAttribute('inert')).toBe(true);
     expect(siteFooter.hasAttribute('inert')).toBe(true);
     expect(desktopQuery.addEventListener).toHaveBeenCalledWith('change', expect.any(Function));
@@ -178,10 +191,10 @@ describe('Header', () => {
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Request Estimate' }));
     expect(desktopQuery.removeEventListener).toHaveBeenCalledWith('change', onChange);
     act(() => { desktopQuery.matches = false; });
-    await user.click(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    await openMobileDrawer(user);
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    expect(document.activeElement).toBe(menuToggle());
   });
 
   it('scrolls when clicking a nav link for the current hash', async () => {
@@ -190,11 +203,7 @@ describe('Header', () => {
     target.id = 'services';
     document.body.appendChild(target);
 
-    render(
-      <MemoryRouter initialEntries={['/#services']}>
-        <Header />
-      </MemoryRouter>,
-    );
+    renderHeader(['/#services']);
 
     await user.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Services' }));
 
@@ -208,17 +217,8 @@ describe('Header', () => {
     ['Ctrl-click', { ctrlKey: true }],
     ['middle-click', { button: 1 }],
   ])('leaves %s on header links to the browser for a new tab', (_, modifiers) => {
-    const LocationProbe = () => {
-      const location = useLocation();
-      return <output data-testid="location">{`${location.pathname}${location.hash}`}</output>;
-    };
 
-    render(
-      <MemoryRouter initialEntries={['/contact/']}>
-        <Header />
-        <LocationProbe />
-      </MemoryRouter>,
-    );
+    renderHeader(['/contact/'], <LocationProbe />);
 
     const nav = within(screen.getByRole('navigation'));
     const links = [
@@ -234,17 +234,8 @@ describe('Header', () => {
 
   it('navigates to the case studies collection from the header', async () => {
     const user = userEvent.setup();
-    const LocationProbe = () => {
-      const location = useLocation();
-      return <output data-testid="location">{location.pathname}</output>;
-    };
 
-    render(
-      <MemoryRouter initialEntries={['/']}>
-        <Header />
-        <LocationProbe />
-      </MemoryRouter>,
-    );
+    renderHeader(['/'], <LocationProbe />);
 
     const link = within(screen.getByRole('navigation')).getByRole('link', { name: 'Case Studies' });
     expect(link.getAttribute('href')).toBe('/case-studies/');
@@ -260,20 +251,18 @@ describe('Header', () => {
     ['Ctrl-click', { ctrlKey: true }],
     ['middle-click', { button: 1 }],
   ])('preserves the source drawer for %s and restores it on plain estimate navigation', (_, modifiers) => {
-    const LocationProbe = () => <output data-testid="location">{useLocation().pathname}</output>;
-    render(
-      <MemoryRouter>
-        <Header />
+    renderHeader(['/'], (
+      <>
         <main id="main-content">Content</main>
         <footer id="site-footer">Footer</footer>
         <LocationProbe />
-      </MemoryRouter>,
-    );
+      </>
+    ));
     const desktopLink = screen.getByRole('link', { name: 'Request Estimate', exact: true });
     expect(desktopLink.getAttribute('href')).toBe('/contact/');
     expect(fireEvent.click(desktopLink, modifiers)).toBe(true);
     expect(screen.getByTestId('location').textContent).toBe('/');
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    fireEvent.click(menuToggle());
     const drawerLink = within(screen.getByRole('dialog')).getByRole('link', { name: 'Request a Project Estimate' });
     expect(drawerLink.getAttribute('href')).toBe('/contact/');
     expect(fireEvent.click(drawerLink, modifiers)).toBe(true);
@@ -288,15 +277,15 @@ describe('Header', () => {
   });
 
   it('pushes a history entry when either logo is clicked on the home route, and closes the drawer', () => {
-    const LocationProbe = () => <output data-testid="navigation">{`${useNavigationType()} ${useLocation().key}`}</output>;
-    render(<MemoryRouter initialEntries={['/']}><Header /><LocationProbe /></MemoryRouter>);
+    const NavigationProbe = () => <output data-testid="navigation">{`${useNavigationType()} ${useLocation().key}`}</output>;
+    renderHeader(['/'], <NavigationProbe />);
     const navigation = () => screen.getByTestId('navigation').textContent;
 
     fireEvent.click(screen.getByRole('link', { name: 'Vivek Patel home' }));
     const barNavigation = navigation();
     expect(barNavigation).toMatch(/^PUSH /);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    fireEvent.click(menuToggle());
     const drawerLogo = within(screen.getByRole('dialog')).getByRole('link', { name: 'Vivek Patel home' });
     expect(fireEvent.click(drawerLogo, { ctrlKey: true })).toBe(true);
     expect(screen.getByRole('dialog')).toBeTruthy();
@@ -304,15 +293,11 @@ describe('Header', () => {
     expect(navigation()).toMatch(/^PUSH /);
     expect(navigation()).not.toBe(barNavigation);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    expect(document.activeElement).toBe(menuToggle());
   });
 
   it('shows the logo instead of a VP text mark', () => {
-    render(
-      <MemoryRouter>
-        <Header />
-      </MemoryRouter>,
-    );
+    renderHeader();
 
     const home = screen.getAllByRole('link', { name: 'Vivek Patel home' })[0];
     expect(home.querySelector('img')?.getAttribute('src')).toBe('/assets/logos/mylogo-60-c6065baa4d50.webp');
@@ -354,19 +339,15 @@ describe('Header', () => {
   });
 
   it('keeps native navigation out of the normal JavaScript header', () => {
-    const { container } = render(<MemoryRouter><Header /></MemoryRouter>);
+    const { container } = renderHeader();
     expect(container.querySelector('details')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Toggle navigation menu' })).toBeTruthy();
+    expect(menuToggle()).toBeTruthy();
   });
 
   it('serves the 30px logo from 60px/90px derivatives in the bar and the drawer (#252)', async () => {
     const user = userEvent.setup();
-    render(
-      <MemoryRouter>
-        <Header />
-      </MemoryRouter>,
-    );
-    await user.click(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    renderHeader();
+    await openMobileDrawer(user);
 
     // The open drawer makes the bar inert, so include hidden links to reach both marks.
     const marks = screen
@@ -383,13 +364,9 @@ describe('Header', () => {
 
   it('configures the mobile menu with overscroll-contain and touch-pan-y without conflicting touch-none or inline styles', async () => {
     const user = userEvent.setup();
-    render(
-      <MemoryRouter>
-        <Header />
-      </MemoryRouter>,
-    );
+    renderHeader();
 
-    await user.click(screen.getByRole('button', { name: 'Toggle navigation menu' }));
+    await openMobileDrawer(user);
     const menu = document.getElementById('mobile-menu');
     expect(menu).toBeTruthy();
     expect(menu.classList.contains('overscroll-contain')).toBe(true);
