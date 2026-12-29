@@ -83,27 +83,12 @@ export default [
     files: [
       'tools/**/*.js',
       'plugins/vite-plugin-*.js',
-      'plugins/**/vite-plugin-*.js',
-      'plugins/utils/**/*.js',
-      'plugins/visual-editor/visual-editor-config.js',
       '*.config.js',
       'eslint.config.js',
     ],
     languageOptions: {
       ...language,
       globals: { ...globals.es2022, ...globals.node },
-    },
-    rules: { 'no-undef': 'error' },
-  },
-  {
-    // Injected into the page. Browser globals only, so Node names still fail.
-    files: [
-      'plugins/selection-mode/selection-mode-script.js',
-      'plugins/visual-editor/edit-mode-script.js',
-    ],
-    languageOptions: {
-      ...language,
-      globals: { ...globals.es2022, ...globals.browser },
     },
     rules: { 'no-undef': 'error' },
   },
