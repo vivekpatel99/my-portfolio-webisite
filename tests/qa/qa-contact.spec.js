@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { createConvexTransportMock } from './qa-convex-transport-mock.js';
+import { COOKIE_CONSENT_KEY } from '../../src/lib/consent.js';
+import { CONVEX_MOCK_HOSTS, createConvexTransportMock } from './qa-convex-transport-mock.js';
+import { captureBrowserTelemetry } from './qa-telemetry.js';
 import { expect, test } from './qa-test.js';
 
 const convexMutationRequests = [];
@@ -27,20 +29,6 @@ function recordTransportedMutations(page) {
     const parsed = parseFrame(payload);
     if (parsed?.type === 'Mutation') convexMutationRequests.push(parsed);
   }));
-}
-
-async function captureBrowserTelemetry(page, marker, { initialize = false, telemetrySourceSelector } = {}) {
-  await page.evaluate(async ({ eventMarker, shouldInitialize, sourceSelector }) => {
-    const telemetryUrl = performance.getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/src/lib/sentryTelemetry.js'));
-    if (!telemetryUrl) throw new Error('The app did not load the Sentry telemetry module');
-    const telemetry = await import(telemetryUrl);
-    if (shouldInitialize) await telemetry.initializeSentryTelemetry();
-    const telemetrySource = sourceSelector ? document.querySelector(sourceSelector) : undefined;
-    if (sourceSelector && !telemetrySource) throw new Error('The marked telemetry source is missing');
-    telemetry.captureException(new Error(eventMarker), telemetrySource ? { telemetrySource } : undefined);
-  }, { eventMarker: marker, shouldInitialize: initialize, sourceSelector: telemetrySourceSelector });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -97,7 +85,7 @@ test('mutation detection records mocked and transported WebSocket mutations', as
   const mocked = { type: 'Mutation', requestId: 1, udfPath: 'qa:mocked', args: [] };
   const transported = { type: 'Mutation', requestId: 2, udfPath: 'qa:transported', args: [] };
   try {
-    await sendMutation(page, 'wss://qa-mutation-detection.convex.cloud/api/sync', mocked);
+    await sendMutation(page, `wss://${CONVEX_MOCK_HOSTS.mutationDetection}/api/sync`, mocked);
     await expect.poll(() => convexMutationRequests).toEqual([mocked]);
     // Chromium denies loopback sockets to a document the local guard fulfilled, so use a blank page.
     const blankPage = await page.context().newPage();
@@ -148,9 +136,9 @@ test('fake Sentry transport delivers allowed errors, blocks marked errors, and s
     envelopeBodies.push(route.request().postData() ?? '');
     await route.fulfill({ status: 200, contentType: 'text/plain', body: '' });
   });
-  await page.evaluate(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: true }));
-  });
+  await page.evaluate((key) => {
+    localStorage.setItem(key, JSON.stringify({ necessary: true, analytics: true }));
+  }, COOKIE_CONSENT_KEY);
   await page.reload();
   await expect(page.getByLabel('Full Name *')).toBeVisible();
 
@@ -175,10 +163,10 @@ test('fake Sentry transport delivers allowed errors, blocks marked errors, and s
   }
   expect(convexMutationRequests).toEqual([]);
 
-  await page.evaluate(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-    window.dispatchEvent(new StorageEvent('storage', { key: 'cookie_consent_preferences' }));
-  });
+  await page.evaluate((key) => {
+    localStorage.setItem(key, JSON.stringify({ necessary: true, analytics: false }));
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  }, COOKIE_CONSENT_KEY);
   await page.waitForTimeout(200);
   const envelopeCountAfterRevocation = envelopeBodies.length;
   await captureBrowserTelemetry(page, revokedMarker);

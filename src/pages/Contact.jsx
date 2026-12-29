@@ -13,7 +13,7 @@ import { useContactDraft } from '@/lib/useContactDraft';
 import { captureException } from '@/lib/sentryTelemetry';
 import BudgetSelect from '@/components/BudgetSelect';
 import { SENSITIVE_TELEMETRY_REGION_PROPS } from '@/lib/sensitiveTelemetry';
-import { contactCopy } from '@/lib/contactCopy';
+import { contactCopy, SUBMIT_FAILURE_FALLBACK } from '@/lib/contactCopy';
 import { useLocale } from '@/lib/locale.js';
 import {
   CLIENT_RATE_LIMIT_ERROR,
@@ -53,8 +53,6 @@ function contactClientToken() {
   return token;
 }
 
-const SUBMIT_FAILURE_FALLBACK =
-  "We couldn't send your request. Please try again, or use the email address on this page.";
 const ACTIONABLE_SUBMIT_ERRORS = new Set([
   CLIENT_RATE_LIMIT_ERROR,
   CONTACT_LEAD_VALIDATION_ERROR,

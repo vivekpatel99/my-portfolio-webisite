@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { seedConsent } from './qa-consent-banner.js';
 import { test, expect } from './qa-test.js';
 import { routeSeo } from '../../src/lib/seoConfig.js';
 
@@ -19,9 +20,7 @@ async function themeTagsInHtml(page, html) {
 test.beforeEach(async ({ page }, testInfo) => {
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))
     .toBe(testInfo.project.use.contextOptions.reducedMotion === 'reduce');
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
 });
 
 test('every public and missing route declares the dark scheme in rendered and served HTML', async ({ page }) => {

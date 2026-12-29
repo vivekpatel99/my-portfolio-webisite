@@ -1,16 +1,15 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { caseStudyPublicationBaseline, caseStudyPublicationManifest } from './case-study-manifest.js';
+import { caseStudyPublicationBaseline } from './case-study-manifest.js';
 import { describe, expect, it } from 'vitest';
 import { routeSeo } from '../src/lib/seoConfig.js';
-import { compileCaseStudyPublication, renderPublicCaseStudyModule, repositoryRoot } from './compile-case-studies.js';
+import { compileCaseStudyPublication, renderPublicCaseStudyModule } from './compile-case-studies.js';
 import {
   caseStudies as nodeCaseStudies,
   ongoingCaseStudies as nodeOngoingCaseStudies,
   collectionCaseStudies as nodeCollectionCaseStudies,
 } from './public-case-studies.js';
-import { digest } from './case-study-evidence.js';
+import { publishedAsset } from './test-helpers.js';
 import { collectGalleryImages } from '../src/components/CaseStudyGallery.js';
 
 const withdrawnPrototypeSlugs = [
@@ -50,15 +49,6 @@ const storyText = (story) => {
   };
   walk(story);
   return parts.join('\n');
-};
-
-const publishedAsset = (src) => {
-  const asset = caseStudyPublicationManifest.assets?.[src];
-  expect(asset?.file, src).toBe(`public${src}`);
-  const bytes = readFileSync(path.join(repositoryRoot, asset.file));
-  const sha256 = digest(bytes);
-  expect(asset.approval.sha256, src).toBe(sha256);
-  return { bytes, sha256 };
 };
 
 const monthsOf = (stories) => Object.fromEntries(stories.map((story) => [story.slug, story.completedAt]));

@@ -1,3 +1,4 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 import { featuredCaseStudies } from '../../src/data/caseStudies.js';
 import { serviceOffers, serviceRouteForId } from '../../src/data/serviceOffers.js';
@@ -87,9 +88,7 @@ for (const width of [1440, 390, 320]) {
 for (const width of [1440, 320]) {
   test(`hero stays in place when the delayed entry starts at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.addInitScript(() => {
-      localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-    });
+    await seedConsent(page);
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
     await page.route(/\/assets\/index-[^/]+\.js(?:\?.*)?$/, async (route) => {

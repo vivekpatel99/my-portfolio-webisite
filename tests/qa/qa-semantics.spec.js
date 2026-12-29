@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { seedConsent } from './qa-consent-banner.js';
 import { test, expect } from './qa-test.js';
 
 const rules = ['heading-order', 'landmark-complementary-is-top-level', 'definition-list'];
@@ -7,8 +8,8 @@ const chipTexts = ['engineer · 0.99', 'ID 001 · TRACKED', 'REC'];
 
 for (const route of ['/', '/case-studies/', '/contact/']) {
   test(`semantic accessibility ${route}`, async ({ page }, testInfo) => {
+    await seedConsent(page);
     await page.addInitScript(() => {
-      localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
       let seed = 259;
       Math.random = () => {
         seed = (seed * 16807) % 2147483647;

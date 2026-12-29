@@ -1,6 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom';
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 import CaseStudyCard from '../../src/components/CaseStudyCard.js';
 import { caseStudies } from '../../src/data/caseStudies.js';
@@ -1141,9 +1142,7 @@ test('form inputs have associated labels', async ({ page }) => {
 test('normal-size purple text and links meet contrast in rendered states', async ({ page }) => {
   // Consent geometry is tested separately; its delayed appearance must not move
   // the pointer off the link whose hover colour this test measures.
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
   await page.goto('/');
   await expect(page.getByText(`Starting at ${HOURLY_RATE_LABEL}`, { exact: true })).toHaveCount(0);
   const locationField = page.locator('[data-hero-field="location"]');
@@ -1174,9 +1173,7 @@ test('normal-size purple text and links meet contrast in rendered states', async
 
 // The published cards omit external links, so render the real card with one into the styled page.
 test('case study card external link meets contrast at rest and under each pointer type', async ({ page }, testInfo) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
   await page.goto('/');
   const liveCard = page.locator('#portfolio article').first();
   await expect(liveCard).toBeVisible();
@@ -1316,9 +1313,7 @@ const expectCornerPrimaryStates = async (page, button, label) => {
 };
 
 test('primary CTAs keep readable text and shared corners at rest, hover, and focus', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
   await page.goto('/');
   await expectCornerPrimaryStates(
     page,
@@ -1344,9 +1339,7 @@ test('primary CTAs keep readable text and shared corners at rest, hover, and foc
 
 test('centered case-study labels preserve contrast across thumbnails and widths', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
   for (const width of [320, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     for (const route of ['/', '/case-studies/']) {
@@ -1366,9 +1359,7 @@ test('centered case-study labels preserve contrast across thumbnails and widths'
 
 test('visible text under 14px meets 4.5:1 on its rendered background', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
   const routes = ['/', '/contact/', '/case-studies/', `/services/${serviceOffers[0].id}/`, '/legal/', '/data-policy/'];
   for (const route of routes) {
     await page.goto(route);

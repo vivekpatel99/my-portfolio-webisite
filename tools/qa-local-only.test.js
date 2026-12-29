@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SITE_URL } from '../src/lib/siteOrigin.js';
 import {
   assertLoopbackPreviewUrl,
   assertLoopbackWebSocketUrl,
@@ -15,7 +16,7 @@ describe('QA_LOCAL_ONLY guard', () => {
   );
 
   it.each([
-    'https://www.vivekapatel.com',
+    SITE_URL,
     'https://127.0.0.1.nip.io',
     'ftp://127.0.0.1:3000',
     'http://user:password@127.0.0.1:3000',
@@ -28,7 +29,7 @@ describe('QA_LOCAL_ONLY guard', () => {
     expect(resolveQaTargets({
       localOnly: true,
       previewURL: 'http://127.0.0.1:3000',
-      prodURL: 'https://www.vivekapatel.com',
+      prodURL: SITE_URL,
     })).toEqual([['preview', 'http://127.0.0.1:3000']]);
   });
 
@@ -36,17 +37,17 @@ describe('QA_LOCAL_ONLY guard', () => {
     expect(resolveQaTargets({
       localOnly: false,
       previewURL: 'http://127.0.0.1:3000',
-      prodURL: 'https://www.vivekapatel.com',
+      prodURL: SITE_URL,
     })).toEqual([
       ['preview', 'http://127.0.0.1:3000'],
-      ['prod', 'https://www.vivekapatel.com'],
+      ['prod', SITE_URL],
     ]);
   });
 
   it('refuses a redirect from the local preview to an external destination', () => {
     expect(() => resolveLoopbackRedirectUrl(
       'http://127.0.0.1:3000/contact/',
-      'https://www.vivekapatel.com/contact/',
+      `${SITE_URL}/contact/`,
     )).toThrow('QA_LOCAL_ONLY requires');
   });
 

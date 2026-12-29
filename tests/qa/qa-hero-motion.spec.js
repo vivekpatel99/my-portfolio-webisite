@@ -1,3 +1,4 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 
 const HERO = 'section:has(article[aria-label="Profile invoice field parse"])';
@@ -8,19 +9,18 @@ const IN_VIEW_ANIMATIONS = [
   'photo-scan',
 ].sort();
 const MEASURE_MS = 2000;
-const COOKIE_CONSENT_KEY = 'cookie_consent_preferences';
 
 async function installWriteProbe(page) {
-  await page.addInitScript((consentKey) => {
-    // Hold consent constant so the first-visit banner spacer cannot shift hero layout mid-measurement.
-    localStorage.setItem(consentKey, JSON.stringify({ necessary: true, analytics: false }));
+  // Hold consent constant so the first-visit banner spacer cannot shift hero layout mid-measurement.
+  await seedConsent(page);
+  await page.addInitScript(() => {
     window.__heroMotionProbe = { writes: 0 };
     const setProperty = CSSStyleDeclaration.prototype.setProperty;
     CSSStyleDeclaration.prototype.setProperty = function probedSetProperty(name, ...rest) {
       if (name === '--px' || name === '--py') window.__heroMotionProbe.writes += 1;
       return setProperty.call(this, name, ...rest);
     };
-  }, COOKIE_CONSENT_KEY);
+  });
 }
 
 const readWrites = (page) => page.evaluate(() => window.__heroMotionProbe.writes);

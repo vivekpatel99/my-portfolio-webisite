@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { localizedPath, useLocale } from '@/lib/locale';
 import { cookieCopy } from '@/data/policyCopy';
 import { socialLinks } from '@/config/links';
+import { COOKIE_CONSENT_KEY } from '@/lib/consent';
 import { Button } from '@/components/ui/button';
 
 export default function CookiePolicyContent({ onManageCookies }) {
@@ -27,7 +28,7 @@ export default function CookiePolicyContent({ onManageCookies }) {
 
           <h2 className="text-2xl font-bold text-white mt-8">{copy.typesHeading}</h2>
           <ul className="list-disc pl-5 space-y-2">
-            <li><strong>{copy.necessaryLabel}</strong> {copy.necessary} <code className="break-all">cookie_consent_preferences</code>{copy.storageExplanation}</li>
+            <li><strong>{copy.necessaryLabel}</strong> {copy.necessary} <code className="break-all">{COOKIE_CONSENT_KEY}</code>{copy.storageExplanation}</li>
             <li><strong>{copy.analyticsLabel}</strong> {copy.analytics}</li>
           </ul>
 

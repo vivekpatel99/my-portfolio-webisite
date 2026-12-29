@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useContactDraft } from './useContactDraft';
 import { registerInquiryAnalytics } from './inquiryAnalytics';
 import { saveCookieConsentPreferences } from './consent';
+import { unloadIsPrevented } from '@/test/unloadIsPrevented';
 
 const emptyFields = { name: '', email: '', budget: '', description: '' };
 const filledFields = {
@@ -13,12 +14,6 @@ const filledFields = {
   budget: '€5k-€10k',
   description: 'First line\nSecond line',
 };
-
-function unloadIsPrevented() {
-  const event = new Event('beforeunload', { cancelable: true });
-  window.dispatchEvent(event);
-  return event.defaultPrevented;
-}
 
 beforeEach(() => {
   const draft = renderHook(() => useContactDraft());

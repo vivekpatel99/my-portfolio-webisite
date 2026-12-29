@@ -1,3 +1,6 @@
+export const SUBMIT_FAILURE_FALLBACK =
+  "We couldn't send your request. Please try again, or use the email address on this page.";
+
 export const contactCopy = {
   en: {
     titleLead: 'REQUEST A',

@@ -1,6 +1,7 @@
+import { COOKIE_CONSENT_KEY } from '../../src/lib/consent.js';
+import { seedConsent } from './qa-consent-banner.js';
 import { test, expect } from './qa-test.js';
 
-const key = 'cookie_consent_preferences';
 const dialog = (page) => page.getByRole('dialog', { name: /we value your privacy/i });
 const saveButton = (page) => dialog(page).getByRole('button', { name: 'Save Preferences', exact: true });
 const settle = (page) => page.waitForTimeout(350);
@@ -11,9 +12,6 @@ const readAnchor = (page) => page.locator('main p').first().evaluate((el) => ({
 }));
 async function attach(testInfo, name, value) {
   await testInfo.attach(name, { body: JSON.stringify(value, null, 2), contentType: 'application/json' });
-}
-async function seed(page) {
-  await page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ necessary: true, analytics: false })), key);
 }
 
 for (const width of [390, 1280]) {
@@ -36,7 +34,7 @@ for (const width of [390, 1280]) {
     });
 
     test(`shallow consent changes and top clamp ${width} ${motion}`, async ({ page }, testInfo) => {
-      await seed(page);
+      await seedConsent(page);
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion: motion });
       await page.goto('/');
@@ -80,7 +78,7 @@ for (const route of ['/', '/contact/', '/case-studies/', '/project/ai-invoice-pr
       for (const width of [320, 390, 768, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(route);
-        await page.evaluate((key) => localStorage.removeItem(key), key);
+        await page.evaluate((key) => localStorage.removeItem(key), COOKIE_CONSENT_KEY);
         await page.reload();
         await dialog(page).waitFor();
         await settle(page);
@@ -105,7 +103,7 @@ for (const route of ['/', '/contact/']) {
   for (const width of [390, 1280]) {
     for (const motion of ['no-preference', 'reduce']) {
       test(`reading anchor ${route} ${width} ${motion}`, async ({ page }, testInfo) => {
-        await seed(page);
+        await seedConsent(page);
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ reducedMotion: motion });
         await page.goto(route);
@@ -150,7 +148,7 @@ for (const route of ['/', '/case-studies/', '/contact/']) {
             new PerformanceObserver((list) => {
               for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.consentShifts.push({ value: entry.value, time: entry.startTime });
             }).observe({ type: 'layout-shift', buffered: true });
-          }, { seeded, key });
+          }, { seeded, key: COOKIE_CONSENT_KEY });
           const page = await context.newPage();
           const cdp = await context.newCDPSession(page);
           await cdp.send('Network.enable');

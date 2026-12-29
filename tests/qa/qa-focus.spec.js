@@ -1,3 +1,5 @@
+import { COOKIE_CONSENT_KEY } from '../../src/lib/consent.js';
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 
 const clearFocusToBody = (page) => page.evaluate(() => document.activeElement?.blur());
@@ -21,10 +23,6 @@ const DRAWER_CASES = [
   ...[DRAWER_VIEWPORTS[0], DRAWER_VIEWPORTS[2]].flatMap((viewport) => ['no-preference', 'reduce'].map((motion) => ({ route: '/case-studies/', viewport, motion }))),
 ];
 const RECT_TOLERANCE = 0.5;
-
-const installNecessaryOnlyConsent = (page) => page.addInitScript(() => {
-  localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-});
 
 const backgroundLandmarks = (page) => [
   page.locator('header'),
@@ -104,7 +102,7 @@ const expectDrawerScrollable = (menu) => expect.poll(
 const openDrawer = async (page, { route, viewport, motion }) => {
   await page.setViewportSize(viewport);
   await page.emulateMedia({ reducedMotion: motion });
-  await installNecessaryOnlyConsent(page);
+  await seedConsent(page);
   await page.goto(route);
   await page.waitForLoadState('domcontentloaded');
 
@@ -239,9 +237,7 @@ test.describe('keyboard focus regressions', () => {
 
   test('mobile menu releases every landmark across the desktop breakpoint and can reopen by keyboard', async ({ page }) => {
     await page.setViewportSize({ width: 767, height: 844 });
-    await page.addInitScript(() => {
-      localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-    });
+    await seedConsent(page);
     await page.goto('/');
 
     const header = page.locator('header');
@@ -456,12 +452,9 @@ test.describe('cookie-policy consent opener', () => {
   for (const width of [390, 1440]) {
     for (const [activation, dismissal] of [['mouse', 'close'], ['Enter', 'Reject'], ['Space', 'Save Preferences']]) {
       test(`cookie-policy opener at ${width}px uses ${activation} and restores focus after ${dismissal}`, async ({ page }) => {
-        const COOKIE_KEY = 'cookie_consent_preferences';
         const preferences = { necessary: true, analytics: false };
         await page.setViewportSize({ width, height: 900 });
-        await page.addInitScript(({ key, preferences }) => {
-          localStorage.setItem(key, JSON.stringify(preferences));
-        }, { key: COOKIE_KEY, preferences });
+        await seedConsent(page);
         await page.goto('/data-policy/');
         const opener = page.getByRole('button', { name: 'Manage Your Cookie Consent', exact: true });
         await expect(opener).toHaveAttribute('type', 'button');
@@ -478,7 +471,7 @@ test.describe('cookie-policy consent opener', () => {
         await expect(manager).toBeVisible();
         await expect(manager).toBeFocused();
         expect(page.url()).toBe(initialURL);
-        expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), COOKIE_KEY)).toEqual(preferences);
+        expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), COOKIE_CONSENT_KEY)).toEqual(preferences);
 
         if (dismissal === 'Save Preferences') {
           await manager.getByRole('button', { name: 'Options', exact: true }).click();
@@ -491,7 +484,7 @@ test.describe('cookie-policy consent opener', () => {
         await expect(manager).toBeHidden();
         await expect(opener).toBeFocused();
         expect(page.url()).toBe(initialURL);
-        expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), COOKIE_KEY)).toEqual(preferences);
+        expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), COOKIE_CONSENT_KEY)).toEqual(preferences);
       });
     }
 

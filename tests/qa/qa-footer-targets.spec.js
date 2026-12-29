@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { seedConsent } from './qa-consent-banner.js';
 import { test, expect } from './qa-test.js';
 import { routeSeo } from '../../src/lib/seoConfig.js';
 
@@ -6,9 +7,7 @@ const routes = [...Object.keys(routeSeo), '/missing-page/'];
 const axePath = process.env.QA_FOOTER_AXE_PATH || createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
 });
 
 test('footer targets meet size, spacing and layout requirements on every route', async ({ page }) => {

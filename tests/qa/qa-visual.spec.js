@@ -1,11 +1,10 @@
 import { caseStudies } from '../../src/data/caseStudies.js';
 import { collectGalleryImages } from '../../src/components/CaseStudyGallery.js';
 import { caseStudyDisplaySrc } from '../../src/lib/caseStudyThumbnails.js';
+import { clearConsent, seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 import { assertVisualLayout } from './visual-layout.js';
 import { HOURLY_RATE_LABEL } from '../../src/config/pricing.js';
-
-const COOKIE_KEY = 'cookie_consent_preferences';
 
 const viewportBox = (page) => {
   const viewport = page.viewportSize();
@@ -27,9 +26,7 @@ const settleLayout = async (page) => {
 test('home request CTA is visible, usable, and separated from its companion link', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await reducedMotion(page);
-  await page.addInitScript((key) => {
-    localStorage.setItem(key, JSON.stringify({ necessary: true, analytics: false }));
-  }, COOKIE_KEY);
+  await seedConsent(page);
   await page.goto('/');
   await settleLayout(page);
 
@@ -61,7 +58,7 @@ test('home request CTA is visible, usable, and separated from its companion link
 test('mobile cookie dialog and its controls remain visible and do not cover the hero CTA', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await reducedMotion(page);
-  await page.addInitScript((key) => localStorage.removeItem(key), COOKIE_KEY);
+  await clearConsent(page);
   await page.goto('/');
   await settleLayout(page);
 
@@ -112,7 +109,7 @@ test('mobile cookie dialog and its controls remain visible and do not cover the 
 test('hero invoice proof fold design (#176): proofs visible, CTA routes correctly, no viewport clip', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await reducedMotion(page);
-  await page.addInitScript((key) => localStorage.removeItem(key), COOKIE_KEY);
+  await clearConsent(page);
   await page.goto('/');
   await settleLayout(page);
 
@@ -155,7 +152,7 @@ test('hero invoice proof fold design (#176): proofs visible, CTA routes correctl
 test('desktop hero invoice proof fold: all elements visible, no clip', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await reducedMotion(page);
-  await page.addInitScript((key) => localStorage.removeItem(key), COOKIE_KEY);
+  await clearConsent(page);
   await page.goto('/');
   await settleLayout(page);
   
@@ -386,9 +383,7 @@ test('wide case-study galleries fill the stage without a 4:3 empty band', async 
 test('contact form stays horizontally contained with visible fields and submit control', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await reducedMotion(page);
-  await page.addInitScript((key) => {
-    localStorage.setItem(key, JSON.stringify({ necessary: true, analytics: false }));
-  }, COOKIE_KEY);
+  await seedConsent(page);
   await page.goto('/contact/');
   await settleLayout(page);
 
@@ -469,7 +464,7 @@ test('custom cursor mounts on desktop fine pointer', async ({ page }, testInfo) 
 });
 
 test('cookie options panel expands', async ({ page }) => {
-  await page.addInitScript((key) => localStorage.removeItem(key), COOKIE_KEY);
+  await clearConsent(page);
   await page.goto('/');
   await page.getByRole('button', { name: /Options/i }).click({ timeout: 5000 });
   await expect(page.getByLabel(/^Analytics$/i)).toBeVisible();
@@ -508,9 +503,7 @@ test('contact validation notice leaves cookie controls visible on tablet and des
 test('portfolio section shows Detection Card craft signals on homepage', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await reducedMotion(page);
-  await page.addInitScript((key) => {
-    localStorage.setItem(key, JSON.stringify({ necessary: true, analytics: false }));
-  }, COOKIE_KEY);
+  await seedConsent(page);
   await page.goto('/');
   await settleLayout(page);
 
@@ -546,9 +539,7 @@ test('portfolio section shows Detection Card craft signals on homepage', async (
 test('portfolio card click navigates to case study detail', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await reducedMotion(page);
-  await page.addInitScript((key) => {
-    localStorage.setItem(key, JSON.stringify({ necessary: true, analytics: false }));
-  }, COOKIE_KEY);
+  await seedConsent(page);
   await page.goto('/');
   await settleLayout(page);
 

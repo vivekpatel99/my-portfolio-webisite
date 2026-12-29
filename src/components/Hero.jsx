@@ -3,6 +3,7 @@ import { localizedPath, useLocale } from '@/lib/locale.js';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { HERO_DETECTED_FIELD_WINDOWS, HERO_INVOICE_FIELDS } from '@/lib/heroDetectedFields';
+import { useMediaQuery, useReducedMotionPreference } from '@/lib/useReducedMotionPreference';
 import { profileImages, socialLinks } from '@/config/links';
 import { DetectionLabel } from './DetectionFrame';
 import { localizedHourlyRate } from '@/config/pricing';
@@ -37,28 +38,6 @@ const FieldLabel = ({ field, german }) => (
   </span>
 );
 
-// framer-motion 10's useReducedMotion only reads the preference once.
-const useMediaQuery = (query) => {
-  const [matches, setMatches] = useState(
-    () => typeof window !== 'undefined' && Boolean(window.matchMedia?.(query).matches)
-  );
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia?.(query);
-    if (!mediaQuery) return undefined;
-    const sync = () => setMatches(mediaQuery.matches);
-    sync();
-    if (typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', sync);
-      return () => mediaQuery.removeEventListener('change', sync);
-    }
-    mediaQuery.addListener(sync);
-    return () => mediaQuery.removeListener(sync);
-  }, [query]);
-
-  return matches;
-};
-
 const useIsInViewport = (ref) => {
   const [isInViewport, setIsInViewport] = useState(true);
 
@@ -90,7 +69,7 @@ const Hero = () => {
   const german = locale === 'de';
   const heroRef = useRef(null);
   const bgLightsRef = useRef([]);
-  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const reduceMotion = useReducedMotionPreference();
   const hasFinePointer = useMediaQuery('(pointer: fine)');
   const isInViewport = useIsInViewport(heroRef);
   const parallaxEnabled = isInViewport && hasFinePointer && !reduceMotion;

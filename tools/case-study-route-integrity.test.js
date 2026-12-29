@@ -24,6 +24,8 @@ import {
 } from './case-study-route-integrity.js';
 import { deploymentHtaccess } from '../plugins/vite-plugin-case-study-publication.js';
 import { HOURLY_RATE_EUR } from '../src/config/pricing.js';
+import { COOKIE_CONSENT_KEY } from '../src/lib/consent.js';
+import { SITE_URL } from '../src/lib/siteOrigin.js';
 
 const temporaryDirectories = [];
 afterEach(() => temporaryDirectories.splice(0).forEach((directory) => rmSync(directory, { recursive: true, force: true })));
@@ -52,6 +54,9 @@ function fixture({ hourlyRateEur = HOURLY_RATE_EUR } = {}) {
     'src/lib/caseStudyThumbnails.js',
     'src/lib/featuredCaseStudies.js',
     'src/lib/seoConfig.js',
+    'src/lib/siteOrigin.js',
+    'src/lib/consent.js',
+    'src/lib/useReducedMotionPreference.js',
     'src/lib/seo.js',
     'src/lib/locale.js',
     'src/lib/localizedRoutes.js',
@@ -74,7 +79,6 @@ function fixture({ hourlyRateEur = HOURLY_RATE_EUR } = {}) {
     'src/lib/focusTarget.js',
     'src/components/Portfolio.jsx',
     'src/components/Services.jsx',
-    'src/components/Services.css',
     'src/components/Testimonials.jsx',
     'src/components/Testimonials.css',
     'src/components/About.jsx',
@@ -209,7 +213,7 @@ describe('case-study route integrity', () => {
     expect(privacy).toContain('Changes to This Privacy Policy');
     expect(privacy).toContain('You are advised to review this Privacy Policy periodically for any changes.');
     expect(cookies).toContain('Last updated: 30 August 2026');
-    expect(cookies).toContain('cookie_consent_preferences');
+    expect(cookies).toContain(COOKIE_CONSENT_KEY);
     expect(cookies).toContain('Cookie consent controls need JavaScript.');
     expect(cookies).not.toContain('Manage Your Cookie Consent');
   }, 30_000);
@@ -234,7 +238,7 @@ describe('case-study route integrity', () => {
       ...Object.fromEntries(slugs.map((slug) => [`/project/${slug}`, { path: `/project/${slug}` }])),
     };
     expect(() => assertCaseStudyRouteSources({ slugs, seo, htaccess: htaccess(slugs) })).not.toThrow();
-    const staleSitemap = '<loc>https://www.vivekapatel.com/project/withdrawn-case-study/</loc>';
+    const staleSitemap = `<loc>${SITE_URL}/project/withdrawn-case-study/</loc>`;
     expect(() => assertSitemapCaseStudyRoutes(staleSitemap, slugs)).toThrow(/stale|missing/i);
     if (slugs.length > 0) {
       const missingSeo = { '/': { path: '/' } };
@@ -280,12 +284,12 @@ describe('case-study route integrity', () => {
     const slugs = scenarioSlugs();
     const sitemap = slugs
       .slice(1)
-      .map((slug) => `<loc>https://www.vivekapatel.com${projectRoute(slug)}/</loc>`)
-      .concat('<loc>https://www.vivekapatel.com/project/withdrawn-case-study/</loc>')
+      .map((slug) => `<loc>${SITE_URL}${projectRoute(slug)}/</loc>`)
+      .concat(`<loc>${SITE_URL}/project/withdrawn-case-study/</loc>`)
       .join('\n');
     expect(() => assertSitemapCaseStudyRoutes(sitemap, slugs)).toThrow(/missing:|stale:/i);
 
-    const noncanonicalExtra = `${sitemap}\n<loc>https://www.vivekapatel.com/project/withdrawn-case-study</loc>`;
+    const noncanonicalExtra = `${sitemap}\n<loc>${SITE_URL}/project/withdrawn-case-study</loc>`;
     expect(() => assertSitemapCaseStudyRoutes(noncanonicalExtra, slugs))
       .toThrow(/canonical project route/i);
   });
@@ -342,8 +346,8 @@ describe('case-study route integrity', () => {
 describe('adversarial output boundaries', () => {
   it.each([
     (slug) => `https://attacker.invalid/project/${slug}/`,
-    (slug) => `https://www.vivekapatel.com/project/${slug}/?extra=1`,
-    (slug) => `https://www.vivekapatel.com/project/${slug}/#extra`,
+    (slug) => `${SITE_URL}/project/${slug}/?extra=1`,
+    (slug) => `${SITE_URL}/project/${slug}/#extra`,
   ])('rejects noncanonical sitemap origins, queries, and fragments', (location) => {
     const slugs = scenarioSlugs();
     const sitemap = slugs.map((slug) => `<loc>${location(slug)}</loc>`).join('');

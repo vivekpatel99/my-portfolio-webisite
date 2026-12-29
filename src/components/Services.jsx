@@ -1,5 +1,4 @@
 import React from 'react';
-import './Services.css';
 import { Link } from 'react-router-dom';
 import { DetectionHeading, DetectionLabel } from './DetectionFrame';
 import { localizedHourlyFrom } from '@/config/pricing';

@@ -1,3 +1,4 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { test, expect } from './qa-test.js';
 import { chooseBudget, expectBudget } from './qa-budget.js';
 import { BUDGET_OPTIONS, BUDGET_LABELS } from '../../src/lib/budgetOptions.js';
@@ -5,8 +6,8 @@ import { BUDGET_OPTIONS, BUDGET_LABELS } from '../../src/lib/budgetOptions.js';
 test.beforeEach(async ({ page }, testInfo) => {
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))
     .toBe(testInfo.project.name.endsWith('-reduce'));
+  await seedConsent(page);
   await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
     window.__budgetSubmitCount = 0;
     document.addEventListener('submit', () => { window.__budgetSubmitCount += 1; }, true);
   });

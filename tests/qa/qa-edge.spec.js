@@ -1,6 +1,6 @@
+import { COOKIE_CONSENT_KEY } from '../../src/lib/consent.js';
+import { captureBrowserTelemetry } from './qa-telemetry.js';
 import { expect, test } from './qa-test.js';
-
-const COOKIE_KEY = 'cookie_consent_preferences';
 
 // Each test receives Playwright's per-test browser context, and qa.config.js sets no
 // storageState, so every test starts with empty localStorage. Tests that need stored
@@ -19,9 +19,9 @@ test('accept all persists consent in localStorage', async ({ page }) => {
   await expect(acceptAll).toBeVisible({ timeout: 5000 });
   await acceptAll.click();
   await expect
-    .poll(async () => page.evaluate((key) => localStorage.getItem(key), COOKIE_KEY), { timeout: 5000 })
+    .poll(async () => page.evaluate((key) => localStorage.getItem(key), COOKIE_CONSENT_KEY), { timeout: 5000 })
     .toBeTruthy();
-  const stored = await page.evaluate((key) => localStorage.getItem(key), COOKIE_KEY);
+  const stored = await page.evaluate((key) => localStorage.getItem(key), COOKIE_CONSENT_KEY);
   const prefs = JSON.parse(stored);
   expect(prefs.analytics).toBe(true);
 });
@@ -29,7 +29,7 @@ test('accept all persists consent in localStorage', async ({ page }) => {
 test('reject all persists rejection', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Reject', exact: true }).click({ timeout: 5000 });
-  const stored = await page.evaluate((key) => localStorage.getItem(key), COOKIE_KEY);
+  const stored = await page.evaluate((key) => localStorage.getItem(key), COOKIE_CONSENT_KEY);
   const prefs = JSON.parse(stored);
   expect(prefs.analytics).toBe(false);
 });
@@ -111,7 +111,7 @@ for (const errorName of ['SecurityError', 'QuotaExceededError']) {
       await choose(page);
 
       await expect(banner).toBeHidden();
-      expect(await page.evaluate((key) => localStorage.getItem(key), COOKIE_KEY)).toBeNull();
+      expect(await page.evaluate((key) => localStorage.getItem(key), COOKIE_CONSENT_KEY)).toBeNull();
 
       await page.evaluate(() => {
         window.__consentSpaMarker = true;
@@ -190,7 +190,7 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
 
       await expect(banner).toBeHidden();
       await expect(manageConsent).toBeFocused();
-      expect(await page.evaluate((key) => localStorage.getItem(key), COOKIE_KEY)).toBeNull();
+      expect(await page.evaluate((key) => localStorage.getItem(key), COOKIE_CONSENT_KEY)).toBeNull();
 
       await reopenManager();
       await options.click();
@@ -208,11 +208,11 @@ async function seedStaleAcceptanceWithBlockedWrites(page) {
         throw new DOMException('Storage write blocked', 'SecurityError');
       };
     }
-  }, COOKIE_KEY);
+  }, COOKIE_CONSENT_KEY);
 }
 
 const readStoredAnalytics = (page) =>
-  page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null')?.analytics, COOKIE_KEY);
+  page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null')?.analytics, COOKIE_CONSENT_KEY);
 
 async function reopenConsentManager(page, banner) {
   await page.getByRole('button', { name: /manage consent/i }).click();
@@ -222,18 +222,6 @@ async function reopenConsentManager(page, banner) {
 async function expectAnalyticsChecked(banner, checked) {
   await banner.getByRole('button', { name: /options/i }).click();
   await expect(banner.getByRole('checkbox', { name: /analytics/i })).toHaveAttribute('aria-checked', String(checked));
-}
-
-async function captureEdgeTelemetry(page, marker, { initialize = false } = {}) {
-  await page.evaluate(async ({ eventMarker, shouldInitialize }) => {
-    const telemetryUrl = performance.getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/src/lib/sentryTelemetry.js'));
-    if (!telemetryUrl) throw new Error('The app did not load the Sentry telemetry module');
-    const telemetry = await import(telemetryUrl);
-    if (shouldInitialize) await telemetry.initializeSentryTelemetry();
-    telemetry.captureException(new Error(eventMarker));
-  }, { eventMarker: marker, shouldInitialize: initialize });
 }
 
 test('session rejection overrides stale stored acceptance when storage writes throw', async ({ page }) => {
@@ -283,7 +271,7 @@ async function observeFakeTelemetryBoundary(page) {
 }
 
 async function expectTelemetrySilent(page, sentEnvelopes, marker) {
-  await captureEdgeTelemetry(page, marker);
+  await captureBrowserTelemetry(page, marker);
   await page.waitForTimeout(500);
   expect(sentEnvelopes()).not.toContain(marker);
 }
@@ -302,7 +290,7 @@ test('fake Sentry transport stops after session rejection overrides stale stored
 
   await page.goto('/');
   const banner = page.getByRole('dialog', { name: /we value your privacy/i });
-  await captureEdgeTelemetry(page, allowedMarker, { initialize: true });
+  await captureBrowserTelemetry(page, allowedMarker, { initialize: true });
   await expect.poll(sentEnvelopes).toContain(allowedMarker);
 
   await reopenConsentManager(page, banner);
@@ -336,10 +324,10 @@ test('fake Sentry transport follows first session acceptance then Close when sto
   await page.goto('/');
   const banner = page.getByRole('dialog', { name: /we value your privacy/i });
   await expect(banner).toBeVisible({ timeout: 5000 });
-  expect(await page.evaluate((key) => localStorage.getItem(key), COOKIE_KEY)).toBeNull();
+  expect(await page.evaluate((key) => localStorage.getItem(key), COOKIE_CONSENT_KEY)).toBeNull();
   await banner.getByRole('button', { name: 'Accept', exact: true }).click();
   await expect(banner).toBeHidden();
-  await captureEdgeTelemetry(page, acceptedMarker, { initialize: true });
+  await captureBrowserTelemetry(page, acceptedMarker, { initialize: true });
   await expect.poll(sentEnvelopes).toContain(acceptedMarker);
 
   await reopenConsentManager(page, banner);
@@ -349,7 +337,7 @@ test('fake Sentry transport follows first session acceptance then Close when sto
 
   await reopenConsentManager(page, banner);
   await expectAnalyticsChecked(banner, false);
-  expect(await page.evaluate((key) => localStorage.getItem(key), COOKIE_KEY)).toBeNull();
+  expect(await page.evaluate((key) => localStorage.getItem(key), COOKIE_CONSENT_KEY)).toBeNull();
   expect(contactMutations).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -361,7 +349,7 @@ test('corrupt localStorage handled gracefully', async ({ page }) => {
         localStorage.setItem(key, '{invalid json');
       }
     },
-    COOKIE_KEY
+    COOKIE_CONSENT_KEY
   );
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

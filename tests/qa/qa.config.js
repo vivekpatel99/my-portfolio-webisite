@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { SITE_URL } from '../../src/lib/siteOrigin.js';
 import { resolveQaTargets } from './qa-local-only.js';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
@@ -19,7 +20,7 @@ export function resolveQaArtifactDir({
 const artifactDir = resolveQaArtifactDir({ repoRoot });
 
 const previewURL = process.env.QA_PREVIEW_URL ?? 'http://127.0.0.1:3000';
-const prodURL = process.env.QA_PROD_URL ?? 'https://www.vivekapatel.com';
+const prodURL = process.env.QA_PROD_URL ?? SITE_URL;
 const liveContactURL = process.env.QA_LIVE_CONTACT_BASE_URL ?? prodURL;
 const includeLiveContactSubmit = process.env.QA_LIVE_CONTACT_SUBMIT === '1';
 const localOnly = process.env.QA_LOCAL_ONLY === '1';

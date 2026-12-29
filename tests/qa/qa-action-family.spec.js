@@ -1,20 +1,19 @@
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { chromium, expect, test } from './qa-test.js';
-import { guardLocalNavigation, guardLocalWebSocket } from './qa-navigation-guard.js';
+import { withBrowserZoomContext } from './qa-browser-zoom.js';
+import { seedConsent } from './qa-consent-banner.js';
+import { expect, test } from './qa-test.js';
+import { caseStudies } from '../../src/data/caseStudies.js';
+import { serviceOffers, serviceRouteForId } from '../../src/data/serviceOffers.js';
 
-const routes = ['/', '/services/data-extraction-automation-sprint/', '/project/ai-invoice-processing-automation/', '/contact/', '/case-studies/'];
+const articleRoute = `/project/${caseStudies[0].slug}/`;
+// One route of each kind keeps the viewport matrix short.
+const routes = ['/', `${serviceRouteForId(serviceOffers[0].id)}/`, articleRoute, '/contact/', '/case-studies/'];
 // Transformed ancestor bounds can report a few millionths below the 44px CSS size.
 const minimumTarget = 44 - 0.01;
 
 test.beforeEach(async ({ page }, testInfo) => {
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))
     .toBe(testInfo.project.name.endsWith('-reduce'));
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
 });
 
 test.afterEach(async ({ context }) => {
@@ -193,7 +192,7 @@ test('text actions and utilities retain accessible targets, focus, selection and
   await consent.getByRole('button', { name: 'Reject', exact: true }).click();
   await expect(consent).toHaveCount(0);
 
-  await page.goto('/project/ai-invoice-processing-automation/');
+  await page.goto(articleRoute);
   await page.getByRole('button', { name: /Enlarge image:/ }).click();
   const gallery = page.getByRole('dialog');
   await expect(gallery).toBeVisible();
@@ -211,29 +210,8 @@ test('text actions and utilities retain accessible targets, focus, selection and
 
 test('prominent actions reflow at native Chromium 200% browser zoom', async ({ browserName }, testInfo) => {
   test.skip(browserName !== 'chromium' || testInfo.project.name !== 'chromium-1440-no-preference', 'One real zoom run using the repository MV3 extension.');
-  const extension = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/browser-zoom-extension');
-  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'qa-action-zoom-'));
-  let context;
-  try {
-    context = await chromium.launchPersistentContext(profile, {
-      channel: 'chromium', headless: true, viewport: null, serviceWorkers: 'allow',
-      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--window-size=1440,900'],
-    });
-    await context.route('**/*', guardLocalNavigation);
-    await context.routeWebSocket('**/*', guardLocalWebSocket);
-    await context.addInitScript(() => localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false })));
-    const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-    const page = context.pages()[0];
-    const baseURL = testInfo.project.use.baseURL;
-    await page.goto(baseURL);
-    const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-    await worker.evaluate(async (origin) => {
-      const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url?.startsWith(origin));
-      await chrome.tabs.setZoom(tab.id, 2);
-    }, new URL(baseURL).origin);
-    await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(before.width / 2 + 2);
-    const after = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, scale: visualViewport.scale }));
-    expect(after.scale).toBeCloseTo(1, 1);
+  const { baseURL } = testInfo.project.use;
+  await withBrowserZoomContext({ baseURL, prepare: seedConsent }, async ({ page, before, after }) => {
     testInfo.annotations.push({ type: 'native-200-percent-zoom', description: JSON.stringify({ before, after }) });
     for (const route of routes) {
       await page.goto(new URL(route, baseURL).href);
@@ -242,8 +220,5 @@ test('prominent actions reflow at native Chromium 200% browser zoom', async ({ b
       await expect(page.getByRole('heading', { name: 'Loading page', exact: true })).toHaveCount(0);
       await inspectActions(page);
     }
-  } finally {
-    await context?.close();
-    await fs.rm(profile, { recursive: true, force: true });
-  }
+  });
 });

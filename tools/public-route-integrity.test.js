@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { serviceOffers } from '../src/data/serviceOffers.js';
 import { routeSeo } from '../src/lib/seoConfig.js';
+import { SITE_URL } from '../src/lib/siteOrigin.js';
 import {
   assertPublicLinksRouted,
   assertServiceRouteSources,
@@ -66,7 +67,7 @@ describe('public link routing check', () => {
 
   it('extracts only same-origin page paths', () => {
     expect(internalLinksFromHtml(html([
-      '/contact', '/#services', 'https://www.vivekapatel.com/legal/', 'https://github.com/x', 'mailto:a@b.c', '#top',
+      '/contact', '/#services', `${SITE_URL}/legal/`, 'https://github.com/x', 'mailto:a@b.c', '#top',
       '/assets/case-studies/gallery.webp',
     ]))).toEqual(['/contact', '/', '/legal/']);
   });
@@ -75,7 +76,7 @@ describe('public link routing check', () => {
     const source = `<Link to="/services/missing" />
       <a href="/#services">Services</a>
       React.createElement(Link, { to: '/contact' })
-      <a href="https://www.vivekapatel.com/legal/">Legal</a>
+      <a href="${SITE_URL}/legal/">Legal</a>
       <a href="https://example.com/other">External</a>
       <img src="/assets/photo.webp" />`;
     expect(literalPageLinksFromSource(source)).toEqual(['/services/missing', '/', '/contact', '/legal/']);

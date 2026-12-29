@@ -10,6 +10,7 @@ import {
   readBrowsingState,
   saveBrowsingState,
 } from './caseStudyBrowsing';
+import { SITE_URL } from './siteOrigin.js';
 
 const storage = () => {
   const values = new Map();
@@ -148,7 +149,7 @@ describe('collection article return href', () => {
     const href = caseStudyArticleHref('example', { fromCollection: true, locale: 'de' });
     expect(href).toBe('/project/example/?from=collection&lang=de');
 
-    const location = new URL(href, 'https://www.vivekapatel.com');
+    const location = new URL(href, SITE_URL);
     expect(collectionReturnHref(location)).toBe('/de/case-studies/?resume=1');
 
     const consumed = consumeCollectionOriginLocation(location);

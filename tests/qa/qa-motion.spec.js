@@ -1,8 +1,8 @@
 import { expect, test as base } from '@playwright/test';
 import { guardLocalNavigation } from './qa-navigation-guard.js';
-import { createConvexTransportMock } from './qa-convex-transport-mock.js';
-
-const SAFE_FAILURE_MESSAGE = "We couldn't send your request. Please try again, or use the email address on this page.";
+import { CONVEX_MOCK_HOSTS, createConvexTransportMock } from './qa-convex-transport-mock.js';
+import { COOKIE_CONSENT_KEY } from '../../src/lib/consent.js';
+import { SUBMIT_FAILURE_FALLBACK } from '../../src/lib/contactCopy.js';
 
 // Route roots, the consent banner and toasts must not translate or scale on
 // entrance under reduced motion (roots and banner keep their fade); normal
@@ -15,7 +15,6 @@ const PAGE_ENTRANCE_OFFSET_PX = 20;
 const CONSENT_ENTRANCE_OFFSET_PX = -10;
 // Opacity can finish a hair below 1 (e.g. 0.9995) without being unreadable.
 const READABLE_OPACITY = 0.99;
-const CONVEX_MOCK_HOST = 'qa-motion.convex.cloud';
 // Footer link used to leave each route by client-side navigation.
 const NEXT_ROUTE_LINK = {
   '/contact/': 'Privacy Policy',
@@ -33,7 +32,7 @@ const test = base.extend({
     // socket is answered in memory and all others are closed.
     await context.routeWebSocket('**/*', (webSocket) => {
       const url = new URL(webSocket.url());
-      if (url.protocol === 'wss:' && url.hostname === CONVEX_MOCK_HOST) {
+      if (url.protocol === 'wss:' && url.hostname === CONVEX_MOCK_HOSTS.motion) {
         transport.connect(webSocket);
         return;
       }
@@ -241,7 +240,7 @@ async function expectConsentKeyboardAccessible(page) {
   await tabTo(page, reject);
   await page.keyboard.press('Enter');
   await expect(dialog).toBeHidden();
-  const saved = await page.evaluate(() => localStorage.getItem('cookie_consent_preferences'));
+  const saved = await page.evaluate((key) => localStorage.getItem(key), COOKIE_CONSENT_KEY);
   expect(JSON.parse(saved)).toMatchObject({ analytics: false });
 }
 
@@ -269,7 +268,7 @@ async function expectContactFeedbackVisible(page, transport) {
     has: page.getByText('Submission Failed', { exact: true }),
   });
   await expect(failureToast).toBeVisible();
-  await expect(failureToast).toContainText(SAFE_FAILURE_MESSAGE);
+  await expect(failureToast).toContainText(SUBMIT_FAILURE_FALLBACK);
   await expect(submit).toBeEnabled();
 
   await submit.click();

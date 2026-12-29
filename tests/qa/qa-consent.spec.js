@@ -1,7 +1,7 @@
+import { COOKIE_CONSENT_KEY } from '../../src/lib/consent.js';
 import { expect, test } from './qa-test.js';
-import { waitForConsentBannerEntrance } from './qa-consent-banner.js';
+import { seedConsent, waitForConsentBannerEntrance } from './qa-consent-banner.js';
 
-const COOKIE_KEY = 'cookie_consent_preferences';
 const TELEMETRY_HOSTS = /googletagmanager\.com|google-analytics\.com|sentry\.io|ingest\.sentry|telemetry\.invalid/;
 const WIDTHS = [390, 1440];
 
@@ -11,7 +11,7 @@ async function clearConsentOnFirstLoad(page) {
       localStorage.removeItem(key);
       sessionStorage.setItem('qa-consent-cleared', '1');
     }
-  }, COOKIE_KEY);
+  }, COOKIE_CONSENT_KEY);
 }
 
 async function geometry(page) {
@@ -104,7 +104,7 @@ for (const width of WIDTHS) {
       const offsets = {};
       for (const choice of ['Reject', 'Accept']) {
         await page.goto('/contact');
-        await page.evaluate((key) => localStorage.removeItem(key), COOKIE_KEY);
+        await page.evaluate((key) => localStorage.removeItem(key), COOKIE_CONSENT_KEY);
         await page.reload();
         await dialogOf(page).getByRole('button', { name: choice, exact: true }).click({ timeout: 5000 });
         await expect(dialogOf(page)).toBeHidden();
@@ -161,9 +161,7 @@ for (const width of WIDTHS) {
     for (const reducedMotion of ['no-preference', 'reduce']) {
       test(`reopened manager and expanded settings reserve their actual space (${reducedMotion} motion)`, async ({ page }) => {
         await page.emulateMedia({ reducedMotion });
-        await page.addInitScript((key) => {
-          localStorage.setItem(key, JSON.stringify({ necessary: true, analytics: false }));
-        }, COOKIE_KEY);
+        await seedConsent(page);
         await page.goto('/contact');
         const trigger = page.getByRole('button', { name: /Manage Consent/i });
         await trigger.focus();
@@ -200,9 +198,7 @@ for (const width of WIDTHS) {
     for (const reducedMotion of ['no-preference', 'reduce']) {
       test(`skip link lands below the expanded manager, then normal padding returns (${reducedMotion} motion)`, async ({ page }) => {
         await page.emulateMedia({ reducedMotion });
-        await page.addInitScript((key) => {
-          localStorage.setItem(key, JSON.stringify({ necessary: true, analytics: false }));
-        }, COOKIE_KEY);
+        await seedConsent(page);
         await page.goto('/contact');
         const normalPadding = await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop);
 

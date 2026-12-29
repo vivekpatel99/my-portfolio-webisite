@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { localeFromPath } from '../src/lib/localizedRoutes.js';
 import { absoluteUrl, routeSeo } from '../src/lib/seoConfig.js';
-import { buildExpectedRoutes, getMeta, getTitle } from '../tests/qa/qa-seo-check.js';
+import { buildExpectedRoutes, getTitle } from '../tests/qa/qa-seo-check.js';
+import { getMeta } from '../tests/qa/qa-seo-location-audit.js';
 
 describe('SEO route expectations', () => {
   it('covers every configured route with its canonical URL and leading title', () => {

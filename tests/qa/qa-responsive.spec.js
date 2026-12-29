@@ -1,10 +1,8 @@
-import { chromium, expect, test } from './qa-test.js';
-import { waitForConsentBannerEntrance } from './qa-consent-banner.js';
-import { guardLocalNavigation, guardLocalWebSocket } from './qa-navigation-guard.js';
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import { expect, test } from './qa-test.js';
+import { withBrowserZoomContext } from './qa-browser-zoom.js';
+import { clearConsent, seedConsent, waitForConsentBannerEntrance } from './qa-consent-banner.js';
+import { advancePair, readHeroOcrGeometry } from './qa-hero-ocr.js';
+import { COOKIE_CONSENT_KEY } from '../../src/lib/consent.js';
 import { HOURLY_RATE_LABEL } from '../../src/config/pricing.js';
 
 const viewports = [
@@ -206,7 +204,7 @@ for (const vp of heroFoldViewports) {
   test(`hero CTAs start in the first screen at ${vp.width}x${vp.height}`, async ({ page }) => {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.addInitScript(() => localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false })));
+    await seedConsent(page);
     await page.goto('/');
     const hero = page.locator('#main-content section').first();
     const invoiceElement = hero.getByRole('article', { name: 'Profile invoice field parse' });
@@ -282,7 +280,7 @@ for (const vp of heroFoldViewports) {
 // AC6 (#191 200% zoom) is covered by the Chromium browser-zoom test below (chrome.tabs.setZoom).
 const assertHeroInvoiceGaps = async (page, { requireMobileHeaderGap = false } = {}) => {
   const consentBanner = page.getByRole('dialog', { name: /we value your privacy/i });
-  if (await page.evaluate(() => !localStorage.getItem('cookie_consent_preferences'))) {
+  if (await page.evaluate((key) => !localStorage.getItem(key), COOKIE_CONSENT_KEY)) {
     await expect(consentBanner).toBeVisible();
     await waitForConsentBannerEntrance(consentBanner);
   }
@@ -343,85 +341,11 @@ for (const width of [320, 390, 720, 768, 1024, 1440]) {
 test('hero invoice gaps hold under Chromium 200% browser zoom', async ({ browserName }, testInfo) => {
   test.skip(browserName !== 'chromium', 'chrome.tabs.setZoom needs Chromium with a loaded MV3 extension.');
 
-  const extensionPath = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    'fixtures/browser-zoom-extension',
-  );
-  const userDataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'qa-browser-zoom-'));
-  let context;
-  try {
-    // Claim project-merged keys so runBeforeCreateBrowserContext cannot inject
-    // iPhone isMobile/hasTouch or Desktop/iPhone deviceScaleFactor (incompatible with
-    // viewport:null). Always allow service workers so the zoom extension SW can load
-    // even under QA_LOCAL_ONLY (project would otherwise set serviceWorkers:block).
-    context = await chromium.launchPersistentContext(userDataDir, {
-      channel: 'chromium',
-      headless: true,
-      viewport: null,
-      isMobile: false,
-      hasTouch: false,
-      // undefined claims the key so runBeforeCreateBrowserContext will not merge
-      // project deviceScaleFactor (Desktop Chrome=1 / iPhone=3); omit would still merge.
-      deviceScaleFactor: undefined,
-      serviceWorkers: 'allow',
-      args: [
-        `--disable-extensions-except=${extensionPath}`,
-        `--load-extension=${extensionPath}`,
-        '--window-size=1440,900',
-      ],
-    });
-
-    // Persistent context bypasses qa-test.js auto fixtures — install guards explicitly.
-    if (process.env.QA_LOCAL_ONLY === '1') {
-      await context.routeWebSocket('**/*', guardLocalWebSocket);
-      await context.route('**/*', async (route) => {
-        await guardLocalNavigation(route);
-      });
-    }
-
-    let [serviceWorker] = context.serviceWorkers();
-    if (!serviceWorker) {
-      serviceWorker = await context.waitForEvent('serviceworker', { timeout: 15_000 });
-    }
-
-    const page = context.pages()[0] || await context.newPage();
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    const baseURL = testInfo.project.use.baseURL;
-    await page.goto(baseURL);
-
-    const before = await page.evaluate(() => ({
-      innerWidth: window.innerWidth,
-      innerHeight: window.innerHeight,
-      scale: window.visualViewport?.scale ?? 1,
-    }));
-
-    await serviceWorker.evaluate(async (targetOrigin) => {
-      const tabs = await chrome.tabs.query({});
-      const tab = tabs.find((candidate) => candidate.url?.startsWith(targetOrigin))
-        || tabs.find((candidate) => candidate.active);
-      if (!tab?.id) throw new Error(`No tab found for ${targetOrigin}`);
-      await chrome.tabs.setZoom(tab.id, 2);
-    }, new URL(baseURL).origin);
-
-    await expect.poll(async () => {
-      const metrics = await page.evaluate(() => ({
-        innerWidth: window.innerWidth,
-        scale: window.visualViewport?.scale ?? 1,
-      }));
-      return metrics.innerWidth <= before.innerWidth * 0.55 && Math.abs(metrics.scale - 1) < 0.05;
-    }, { timeout: 15_000 }).toBe(true);
-
-    const after = await page.evaluate(() => ({
-      innerWidth: window.innerWidth,
-      innerHeight: window.innerHeight,
-      scale: window.visualViewport?.scale ?? 1,
-    }));
+  await withBrowserZoomContext({
+    baseURL: testInfo.project.use.baseURL,
+    prepare: (page) => page.emulateMedia({ reducedMotion: 'reduce' }),
+  }, async ({ page, before, after }) => {
     testInfo.annotations.push({ type: 'native-zoom-viewport', description: JSON.stringify({ before, after }) });
-    // Prove browser zoom (layout viewport shrinks), not pinch/visual zoom.
-    expect(after.scale).toBeCloseTo(1, 1);
-    expect(after.innerWidth).toBeGreaterThanOrEqual(Math.floor(before.innerWidth / 2) - 2);
-    expect(after.innerWidth).toBeLessThanOrEqual(Math.ceil(before.innerWidth / 2) + 2);
-
     await assertHeroInvoiceGaps(page, {
       requireMobileHeaderGap: after.innerWidth < 768,
     });
@@ -431,26 +355,7 @@ test('hero invoice gaps hold under Chromium 200% browser zoom', async ({ browser
       const invoice = page.getByRole('article', { name: 'Profile invoice field parse' });
       const labels = invoice.locator('.hero-field-label');
       const expectedLabels = ['Name · 0.99', 'Role · 0.97', 'Credential · 0.98', 'Success · 0.96', 'Rate · 0.95', 'Location · 0.94'];
-      const readGeometry = () => invoice.locator('[data-hero-field]').evaluateAll((fields) => fields.map((field) => {
-        const frame = field.getBoundingClientRect();
-        const label = field.querySelector('.hero-field-label').getBoundingClientRect();
-        const value = field.querySelector('.hero-field-value').getBoundingClientRect();
-        const column = field.parentElement.getBoundingClientRect();
-        return {
-          id: field.dataset.heroField,
-          x: frame.x, y: frame.y, width: frame.width, height: frame.height,
-          labelLeft: label.left - frame.left,
-          labelRight: frame.right - label.right,
-          labelCenter: label.top + label.height / 2 - frame.top,
-          cornerTop: Number.parseFloat(getComputedStyle(field, '::before').top),
-          valueGap: value.top - label.bottom,
-          valueLeft: value.left - frame.left,
-          valueRight: frame.right - value.right,
-          columnLeft: frame.left - column.left,
-          columnRight: column.right - frame.right,
-        };
-      }));
-      const initialGeometry = await readGeometry();
+      const initialGeometry = await readHeroOcrGeometry(invoice);
       for (const field of initialGeometry) {
         expect(field.labelLeft, `${field.id}: 5px gap after 12px stroke at native zoom`).toBeCloseTo(17, 1);
         expect(field.labelRight, `${field.id}: right corner clearance`).toBeGreaterThanOrEqual(16.9);
@@ -475,33 +380,17 @@ test('hero invoice gaps hold under Chromium 200% browser zoom', async ({ browser
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       const hero = page.locator('section[data-hero-highlight-index]');
       await expect(hero).toHaveAttribute('data-hero-highlights', 'running');
-      // The cycle waits until the outgoing fade is rendered, so a fixed
-      // clock jump never reaches the next pair. Follow that sequence.
-      const advancePair = async (delay) => {
-        await page.clock.runFor(delay);
-        await expect(hero).toHaveAttribute('data-hero-highlight-phase', 'leaving');
-        await expect.poll(() => hero.locator('.invoice-field-corners > .hero-field-label').evaluateAll((labels) =>
-          labels.map((label) => Number(getComputedStyle(label).opacity))), { intervals: [20] }).toEqual([0, 0]);
-        await page.clock.runFor(100);
-        await expect(hero).toHaveAttribute('data-hero-highlight-phase', 'entering');
-        await page.clock.runFor(100);
-        await expect(hero).toHaveAttribute('data-hero-highlight-phase', 'steady');
-      };
       for (const [index, pair] of [['name', 'role'], ['credential', 'success'], ['rate', 'location']].entries()) {
-        if (index) await advancePair(index === 1 ? 2000 : 1800);
+        if (index) await advancePair(page, hero, index === 1 ? 2000 : 1800);
         await expect(hero).toHaveAttribute('data-hero-highlight-index', String(index));
         await expect.poll(() => invoice.locator('.hero-field-label').evaluateAll((elements) => elements
           .filter((element) => Number(getComputedStyle(element).opacity) === 1)
           .map((element) => element.parentElement.dataset.heroField))).toEqual(pair);
         await expect(labels).toHaveText(expectedLabels);
-        expect(await readGeometry()).toEqual(initialGeometry);
+        expect(await readHeroOcrGeometry(invoice)).toEqual(initialGeometry);
       }
     }
-
-  } finally {
-    await context?.close();
-    await fs.promises.rm(userDataDir, { recursive: true, force: true });
-  }
+  });
 });
 
 // Image sizes account for the hero's static enlargement within its clipping frame.
@@ -606,7 +495,7 @@ for (const vp of portraitDensityCases) {
     test.use({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: vp.dpr });
 
     test('hero and About portraits load sufficient pixels up to the native hero source limit', async ({ page }, testInfo) => {
-      await page.addInitScript(() => localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false })));
+      await seedConsent(page);
       await page.goto('/');
       for (const alt of ['Tracked engineer portrait', 'Portrait of Vivek Patel']) {
         const image = page.getByAltText(alt);
@@ -653,7 +542,7 @@ for (const vp of portraitDensityCases) {
 
 test('mobile cookie banner leaves the hero estimate CTA clickable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => localStorage.removeItem('cookie_consent_preferences'));
+  await clearConsent(page);
   await page.goto('/');
   const banner = page.getByRole('dialog', { name: /we value your privacy/i });
   await expect(banner).toBeVisible({ timeout: 5000 });
@@ -670,7 +559,7 @@ test('mobile cookie banner leaves the hero estimate CTA clickable', async ({ pag
 
 test('desktop cookie banner is a full-width horizontal strip', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.addInitScript(() => localStorage.removeItem('cookie_consent_preferences'));
+  await clearConsent(page);
   await page.goto('/');
   const banner = page.getByRole('dialog', { name: /we value your privacy/i });
   await expect(banner).toBeVisible({ timeout: 5000 });
@@ -684,7 +573,7 @@ test('desktop cookie banner is a full-width horizontal strip', async ({ page }) 
 
 test('expanded cookie settings stay reachable on a short phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.addInitScript(() => localStorage.removeItem('cookie_consent_preferences'));
+  await clearConsent(page);
   await page.goto('/');
   const optionsButton = page.getByRole('button', { name: /Options/i });
   await expect(optionsButton).toBeVisible({ timeout: 5000 });
@@ -698,7 +587,7 @@ test('expanded cookie settings stay reachable on a short phone', async ({ page }
 test('reduced motion still shows a safe cookie banner layout', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.addInitScript(() => localStorage.removeItem('cookie_consent_preferences'));
+  await clearConsent(page);
   await page.goto('/');
   const banner = page.getByRole('dialog', { name: /we value your privacy/i });
   await expect(banner).toBeVisible({ timeout: 5000 });

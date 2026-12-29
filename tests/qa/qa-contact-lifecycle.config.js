@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CONVEX_MOCK_HOSTS } from './qa-convex-transport-mock.js';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(testDir, '../..');
@@ -42,7 +43,7 @@ export default defineConfig({
   outputDir: path.join(artifactDir, 'test-results'),
   reporter: [['list'], ['json', { outputFile: path.join(artifactDir, 'qa-results.json') }]],
   webServer: {
-    command: `NODE_ENV=development VITE_CONVEX_URL=https://qa-contact-lifecycle.convex.cloud VITE_SENTRY_DSN= VITE_GA_TRACKING_ID= vite --config tests/qa/qa-contact-lifecycle.vite.config.js --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `NODE_ENV=development VITE_CONVEX_URL=https://${CONVEX_MOCK_HOSTS.contactLifecycle} VITE_SENTRY_DSN= VITE_GA_TRACKING_ID= vite --config tests/qa/qa-contact-lifecycle.vite.config.js --host 127.0.0.1 --port ${port} --strictPort`,
     cwd: repoRoot,
     url: baseURL,
     timeout: 120_000,

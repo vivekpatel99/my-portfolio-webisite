@@ -1,3 +1,4 @@
+import { seedConsent } from './qa-consent-banner.js';
 import { expect, test } from './qa-test.js';
 import { serviceOffers, serviceRouteForId, serviceTimelineLabel } from '../../src/data/serviceOffers.js';
 import { HOURLY_FROM_LABEL } from '../../src/config/pricing.js';
@@ -10,9 +11,7 @@ test.skip(process.env.QA_LOCAL_ONLY !== '1', 'Transport injection is restricted 
 
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.title.startsWith('first visit')) return;
-  await page.addInitScript(() => {
-    localStorage.setItem('cookie_consent_preferences', JSON.stringify({ necessary: true, analytics: false }));
-  });
+  await seedConsent(page);
 });
 
 async function holdServiceChunk(page) {
