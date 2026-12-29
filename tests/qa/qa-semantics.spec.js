@@ -67,7 +67,17 @@ for (const route of ['/', '/case-studies/', '/contact/']) {
     for (const selector of settledTargets) {
       const target = page.locator(selector);
       await target.scrollIntoViewIfNeeded();
-      await target.locator('img').evaluateAll((images) => Promise.all(images.map((image) => image.decode())));
+      await expect.poll(() => target.locator('img').evaluateAll((images) => (
+        images.every((image) => image.complete && image.naturalWidth > 0)
+      ))).toBe(true);
+      await target.locator('img').evaluateAll((images) => Promise.all(images.map(async (image) => {
+        try {
+          await image.decode();
+        } catch (error) {
+          if (error?.name !== 'EncodingError') throw error;
+          await image.decode();
+        }
+      })));
       await expect(target).toHaveCSS('opacity', '1');
       await expect.poll(() => target.evaluate((element) => {
         const animator = element.closest('[data-section-animator]');
