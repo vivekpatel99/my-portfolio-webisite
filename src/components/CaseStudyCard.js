@@ -79,7 +79,7 @@ const CaseStudyCard = ({
           alt: copy.alt ?? project.image.alt, src: caseStudyDisplaySrc(project.image),
           width: project.image.width, height: project.image.height,
           loading: priorityImage ? 'eager' : 'lazy',
-          fetchpriority: priorityImage ? 'high' : undefined,
+          fetchPriority: priorityImage ? 'high' : undefined,
         }) : null,
         React.createElement('div', { className: 'scrim absolute inset-0 bg-gradient-to-b from-transparent via-[rgba(12,13,13,0.35)] to-[rgba(12,13,13,0.92)] z-[1]', 'aria-hidden': true }),
         React.createElement(

@@ -14,7 +14,7 @@ const reactRules = {
   ...react.configs.flat['jsx-runtime'].rules,
   ...jsxA11y.flatConfigs.recommended.rules,
   ...reactHooks.configs.recommended.rules,
-  // Apostrophes in JSX text are fine in React 18. Write the character; do not use &apos;.
+  // Apostrophes in JSX text are fine in React. Write the character; do not use &apos;.
   'react/no-unescaped-entities': 'off',
   // This project has no PropTypes. Cover props with tests.
   'react/prop-types': 'off',
@@ -58,7 +58,7 @@ export default [
     files: ['src/**/*.{js,jsx}'],
     plugins: reactPlugins,
     languageOptions: { ...language, globals: { ...globals.es2022, ...browserGlobals } },
-    settings: { react: { version: '18.2' } },
+    settings: { react: { version: '19.3' } },
     rules: { ...reactRules, 'no-undef': 'error' },
   },
   {
@@ -68,7 +68,7 @@ export default [
       ...language,
       globals: { ...globals.es2022, ...globals.node, ...browserGlobals },
     },
-    settings: { react: { version: '18.2' } },
+    settings: { react: { version: '19.3' } },
     rules: { ...reactRules, 'no-undef': 'error' },
   },
   {
