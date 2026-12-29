@@ -24,10 +24,19 @@ EventTarget.prototype.removeEventListener = function (type, listener, options) {
   return remove.call(this, type, listener, options);
 };
 window.qa.listenerCount = () => listeners.length;
-window.qa.settledListenerCount = () =>
-  listeners.some(({ target, type, once }) => target instanceof Worker && type === 'message' && !once)
-    ? null
-    : { count: listeners.length };
+window.qa.hasLcpListeners = () => listeners.some(({ target, type, listener }) => (
+  type === 'keydown' && ['click', 'visibilitychange'].every((name) =>
+    listeners.some((entry) => entry.target === target && entry.type === name && entry.listener === listener))
+));
+window.qa.workerListeners = () => listeners.filter(({ target }) => target instanceof Worker);
+window.qa.settledListenerCount = () => {
+  // v11 multiplexes pending requests through one persistent message listener.
+  const worker = window.qa.replay._replay.eventBuffer._compression._worker;
+  const messages = window.qa.workerListeners().filter(({ type, once }) => type === 'message' && !once);
+  return worker._pending.size === 0 && messages.length === 1 && messages[0].target === worker._worker
+    ? { count: listeners.length }
+    : null;
+};
 const terminate = Worker.prototype.terminate;
 Worker.prototype.terminate = function () {
   for (let index = listeners.length - 1; index >= 0; index -= 1) {

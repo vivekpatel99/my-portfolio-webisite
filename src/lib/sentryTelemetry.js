@@ -17,15 +17,71 @@ let replay;
 let client;
 let closing;
 let traceSampleRate;
+let tracePropagationTargets;
 let consentEpoch = 0;
 const consentEpochTag = 'telemetry.consent_epoch';
 const activeTransactions = new Set();
+const pendingReplayWork = new Set();
 const promotionTimers = new Set();
 
 function filterConsentEvent(event) {
   if (!initialized || !requested || event.tags?.[consentEpochTag] !== consentEpoch) return null;
   const { [consentEpochTag]: _epoch, ...tags } = event.tags;
   return { ...event, tags };
+}
+
+function trackReplayWork(pending) {
+  pendingReplayWork.add(pending);
+  const finished = () => pendingReplayWork.delete(pending);
+  void pending.then(finished, finished);
+  return pending;
+}
+
+// Replay 11.29 starts synchronously on installation. Install only after init
+// returns with consent, then reuse the same recorder and its sampling policy.
+function startReplay() {
+  if (replay._replay) {
+    replay._replay.initializeSampling();
+    return;
+  }
+  client.addIntegration(replay);
+  const recorder = replay._replay;
+  const initializeSampling = recorder.initializeSampling.bind(recorder);
+  recorder.initializeSampling = (...args) => {
+    // An expired session resamples after awaiting its internal stop.
+    if (initialized && requested) initializeSampling(...args);
+  };
+
+  // Buffer promotion resumes recording after awaiting a send, even when
+  // stop() ran during that await and already removed the recorder.
+  const startRecording = recorder.startRecording.bind(recorder);
+  recorder.startRecording = () => {
+    if (initialized && requested && recorder.isEnabled()) startRecording();
+  };
+
+  const stop = recorder.stop.bind(recorder);
+  recorder.stop = (options) => {
+    const buffer = recorder.eventBuffer;
+    const pendingFlush = recorder._flushLock;
+    if (buffer && (pendingFlush || buffer.ensureWorkerIsLoaded)) {
+      // Detach before stop clears the session. A pending worker finish or
+      // startup must settle before termination, even for SDK-initiated stops.
+      recorder.eventBuffer = null;
+      const stopping = stop({ ...options, forceFlush: false });
+      trackReplayWork(Promise.allSettled([stopping, pendingFlush, buffer.ensureWorkerIsLoaded?.()])
+        .then(() => buffer.destroy()));
+      // Event insertion can itself await stop inside the active flush.
+      return stopping;
+    }
+    return trackReplayWork(stop(options));
+  };
+
+  const flush = replay.flush.bind(replay);
+  replay.flush = (options) => {
+    // The public flush API starts a stopped recorder unless guarded.
+    if (!initialized || !requested || !replay.getReplayId()) return Promise.resolve();
+    return trackReplayWork(flush(options));
+  };
 }
 
 export function initializeSentryTelemetry() {
@@ -52,80 +108,20 @@ export function initializeSentryTelemetry() {
 
     if (client) {
       client.getOptions().tracesSampleRate = traceSampleRate;
+      client.getOptions().tracePropagationTargets.push(...tracePropagationTargets);
       client.getOptions().enabled = true;
       initialized = true;
-      replay.startForConsent();
+      startReplay();
       return;
     }
 
-    const tracePropagationTargets = ['localhost'];
+    tracePropagationTargets = ['localhost'];
     if (convexDeploymentOrigin) {
       tracePropagationTargets.push(convexDeploymentOrigin);
     }
 
-    // SDK 7 schedules _initialize on a timer. Consent owns startup instead.
-    class ConsentReplay extends Sentry.Replay {
-      constructor(options) {
-        super(options);
-        this.pendingTransitions = new Set();
-      }
-
-      setupOnce() {
-        super.setupOnce();
-        // SDK 7 resumes buffer recording after an awaited send, even after stop().
-        const recorder = this._replay;
-        const track = (pending) => {
-          this.pendingTransitions.add(pending);
-          const finished = () => this.pendingTransitions.delete(pending);
-          void pending.then(finished, finished);
-          return pending;
-        };
-        const stop = recorder.stop.bind(recorder);
-        recorder.stop = (options) => {
-          const buffer = recorder.eventBuffer;
-          const pendingFlush = recorder._flushLock;
-          // SDK event insertion can await stop from inside the flush itself.
-          if (buffer && pendingFlush) {
-            recorder.eventBuffer = null;
-            const stopping = stop({ ...options, forceFlush: false });
-            track(Promise.allSettled([stopping, pendingFlush]).then(() => buffer.destroy()));
-            return track(stopping);
-          }
-          return track(stop(options));
-        };
-        const initializeSampling = recorder.initializeSampling.bind(recorder);
-        recorder.initializeSampling = (...args) => {
-          if (initialized && requested) initializeSampling(...args);
-        };
-        const startRecording = recorder.startRecording.bind(recorder);
-        recorder.startRecording = () => {
-          if (initialized && requested && recorder.isEnabled()) startRecording();
-        };
-        const sendBuffered = recorder.sendBufferedReplayOrFlush.bind(recorder);
-        recorder.sendBufferedReplayOrFlush = (options) => {
-          if (!initialized || !requested) return Promise.resolve();
-          return track(sendBuffered(options));
-        };
-      }
-
-      _initialize() {}
-
-      startForConsent() {
-        super._initialize();
-      }
-
-      stop() {
-        // Terminating SDK 7's worker leaves in-flight compression promises unresolved.
-        const recorder = this._replay;
-        const buffer = recorder.eventBuffer;
-        const pendingFlush = recorder._flushLock;
-        recorder.eventBuffer = null;
-        return Promise.allSettled([recorder.stop({ forceFlush: true }), pendingFlush, ...this.pendingTransitions])
-          .then(() => { buffer?.destroy(); });
-      }
-    }
-    replay = new ConsentReplay({
-      // SDK 7 schedules an untagged promotion timer; consent owns its lifetime.
+    replay = Sentry.replayIntegration({
+      // Own the promotion timer so an old error cannot flush a new replay.
       beforeErrorSampling(event) {
         const epoch = consentEpoch;
         const replayId = replay.getReplayId();
@@ -148,13 +144,15 @@ export function initializeSentryTelemetry() {
 
     Sentry.init({
       dsn: SENTRY_DSN,
+      // v11 moved automatic session tracking to a default integration.
+      defaultIntegrations: Sentry.getDefaultIntegrations({}).filter(({ name }) => name !== 'BrowserSession'),
       transport: (options) => {
         const transport = Sentry.makeFetchTransport(options);
         // Preserve SDK transport annotations used for error-response validation.
         const send = Object.assign((envelope) => {
           if (!initialized) return Promise.resolve({ statusCode: 0 });
           const epoch = consentEpoch;
-          // SDK 7 uses successful responses to promote Replay, even after reaccept.
+          // Only a successful response from this consent period may promote Replay.
           return transport.send(envelope).then((response) => (
             initialized && requested && epoch === consentEpoch ? response : { statusCode: 0 }
           ));
@@ -170,21 +168,22 @@ export function initializeSentryTelemetry() {
           name: 'ConsentTelemetry',
           preprocessEvent(event) {
             if (!event.type) {
-              event.tags = { ...event.tags, [consentEpochTag]: requested ? consentEpoch : -1 };
+              event.tags = { ...event.tags, [consentEpochTag]: initialized && requested ? consentEpoch : -1 };
             }
           },
-          setupOnce() {},
           setup(telemetryClient) {
-            telemetryClient.on('startTransaction', (transaction) => {
-              transaction.setTag(consentEpochTag, requested ? consentEpoch : -1);
-              if (!requested) transaction.sampled = false;
-              else activeTransactions.add(transaction);
+            telemetryClient.on('spanStart', (span) => {
+              if (Sentry.getRootSpan(span) !== span || !span.isRecording()) return;
+              span.setAttribute(consentEpochTag, requested ? consentEpoch : -1);
+              if (requested) activeTransactions.add(span);
+              else span.end();
             });
-            telemetryClient.on('finishTransaction', (transaction) => activeTransactions.delete(transaction));
+            telemetryClient.on('spanEnd', (span) => activeTransactions.delete(span));
           },
         },
-        Sentry.browserTracingIntegration(),
-        replay,
+        // Standalone INP spans bypass the transaction filter. Do not link
+        // new navigations to a trace from an earlier consent period.
+        Sentry.browserTracingIntegration({ enableInp: false, linkPreviousTrace: 'off' }),
       ],
       beforeBreadcrumb: (breadcrumb, hint) => (
         !initialized || !requested || shouldDropSensitiveUiBreadcrumb(breadcrumb, hint) ? null : breadcrumb
@@ -192,9 +191,17 @@ export function initializeSentryTelemetry() {
       beforeSend: (event) => (
         shouldDropSensitiveTelemetry(event) ? null : filterConsentEvent(event)
       ),
-      beforeSendTransaction: filterConsentEvent,
+      // v11's default streaming lifecycle bypasses beforeSendTransaction.
+      traceLifecycle: 'static',
+      beforeSendTransaction(event) {
+        const data = event.contexts?.trace?.data;
+        if (!initialized || !requested || data?.[consentEpochTag] !== consentEpoch) return null;
+        const { [consentEpochTag]: _epoch, ...attributes } = data;
+        const { contexts } = event;
+        return { ...event, contexts: { ...contexts, trace: { ...contexts.trace, data: attributes } } };
+      },
       tracesSampleRate: 0.2,
-      tracePropagationTargets,
+      tracePropagationTargets: [...tracePropagationTargets],
       replaysSessionSampleRate: 0.05,
       replaysOnErrorSampleRate: 1.0,
       sendDefaultPii: false,
@@ -202,14 +209,14 @@ export function initializeSentryTelemetry() {
       autoSessionTracking: false,
     });
 
-    client = Sentry.getCurrentHub().getClient();
+    client = Sentry.getClient();
     traceSampleRate = client.getOptions().tracesSampleRate;
     const getDsn = client.getDsn.bind(client);
     // Replay may finish after its session is cleared; no DSN skips request preparation.
     client.getDsn = () => initialized ? getDsn() : undefined;
     if (requested) {
       initialized = true;
-      replay.startForConsent();
+      startReplay();
     } else {
       closeSentryTelemetry();
     }
@@ -230,15 +237,16 @@ export function closeSentryTelemetry() {
   if (!client || closing) return closing;
 
   client.getOptions().enabled = false;
-  // SDK 7's tracing guard checks property presence, not the core enabled flag.
   delete client.getOptions().tracesSampleRate;
-  for (const transaction of activeTransactions) {
-    transaction.sampled = false;
-    transaction.finish();
-  }
+  // Fetch and XHR instrumentation retain a reference to this array.
+  client.getOptions().tracePropagationTargets.length = 0;
+  for (const transaction of activeTransactions) transaction.end();
   activeTransactions.clear();
-  // stop() force-flushes session Replay in SDK 7. The transport gate is already closed.
-  closing = Promise.allSettled([replay.stop(), client.close(2000)])
+  Sentry.getIsolationScope().clearBreadcrumbs();
+  Sentry.getCurrentScope().clearBreadcrumbs();
+  // close() permanently detaches v11 browser listeners. Drain the disabled
+  // client instead, keeping its single set of integrations for reaccept.
+  closing = Promise.allSettled([replay.stop({ flush: false }), ...pendingReplayWork, client.flush(2000)])
     .then((results) => {
       const failure = results.find((result) => result.status === 'rejected');
       if (failure) console.warn('Sentry telemetry could not be stopped', failure.reason);

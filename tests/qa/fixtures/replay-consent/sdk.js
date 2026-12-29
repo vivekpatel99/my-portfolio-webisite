@@ -1,5 +1,5 @@
-import * as real from '@sentry/react/esm/index.js';
-export * from '@sentry/react/esm/index.js';
+import * as real from '../../../../node_modules/@sentry/react/build/esm/index.js';
+export * from '../../../../node_modules/@sentry/react/build/esm/index.js';
 
 await new Promise((resolve) => { window.qa.releaseSdk = resolve; });
 
@@ -15,10 +15,10 @@ const fixtureOptions = (options) => ({
   },
 });
 
-export class Replay extends real.Replay {
-  constructor(options) { super(fixtureOptions(options)); window.qa.replay = this; }
+export function replayIntegration(options) {
+  window.qa.replay = real.replayIntegration(fixtureOptions(options));
+  return window.qa.replay;
 }
-export const replayIntegration = (options) => new Replay(options);
 
 export function makeFetchTransport() {
   const send = (envelope) => {
@@ -54,6 +54,6 @@ export function init(options) {
     tracesSampleRate: window.qa.tracing ? 1 : 0,
     transport: options.transport ?? makeFetchTransport,
   });
-  window.qa.client = real.getCurrentHub().getClient();
+  window.qa.client = real.getClient();
   if (window.qa.withdrawDuringInit) window.qa.telemetry.closeSentryTelemetry();
 }
