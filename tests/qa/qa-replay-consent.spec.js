@@ -1,4 +1,7 @@
+import { createRequire } from 'node:module';
 import { expect, test } from '@playwright/test';
+
+const installedSdkVersion = createRequire(import.meta.url)('@sentry/react/package.json').version;
 
 test('navigation while withdrawn cannot create an automatic session exported after reaccept', async ({ page }) => {
   await setup(page, 'buffer');
@@ -80,7 +83,7 @@ async function accept(page) {
   await page.waitForFunction(() => window.qa.releaseSdk);
   await page.evaluate(() => window.qa.releaseSdk());
   await page.waitForFunction(() => window.qa.replay?.getReplayId());
-  expect(await page.evaluate(() => window.qa.sdkVersion)).toBe('11.29.0');
+  expect(await page.evaluate(() => window.qa.sdkVersion)).toBe(installedSdkVersion);
 }
 
 async function settleFirstInteraction(page) {
