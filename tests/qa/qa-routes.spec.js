@@ -283,6 +283,8 @@ for (const [source, targets] of [
 ]) {
   test(`contextual proof links in HTTP and hydrated ${source}`, async ({ page }) => {
     await page.goto(source);
+    await page.locator('[data-testid="cookie-consent-spacer"]').waitFor({ state: 'attached' });
+    await expect(page.locator('[data-route-loading]')).toHaveCount(0);
     await expect(page.locator('#main-content')).toBeVisible();
     const related = page.getByRole('region', { name: 'Related work' });
     await expect(related).toBeVisible();
@@ -314,6 +316,8 @@ for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     for (const id of ['data-extraction-automation-sprint', 'ai-workflow-buildout', 'computer-vision-production-optimization']) {
       await page.goto(`/services/${id}/`);
+      await page.locator('[data-testid="cookie-consent-spacer"]').waitFor({ state: 'attached' });
+      await expect(page.locator('[data-route-loading]')).toHaveCount(0);
       await expect(page.locator('#main-content')).toBeVisible();
       await expect(page.getByRole('heading', { name: 'In scope' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Out of scope' })).toBeVisible();
