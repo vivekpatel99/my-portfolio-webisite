@@ -26,7 +26,7 @@ export async function renderStaticPages(routes) {
     resolve: { alias: { '@': path.resolve('src') } },
     server: { middlewareMode: true, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true },
-    // Match Node 24's ESM entry for React Router's conditional exports.
+    // Match Node's ESM entry for React Router's conditional exports.
     ssr: { resolve: { externalConditions: ['node', 'module-sync'] } },
   });
   try {

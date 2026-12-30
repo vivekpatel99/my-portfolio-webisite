@@ -6,7 +6,7 @@ The repository is also wired for Hostinger Horizons, so some Vite plugins and br
 
 ## Quick Start
 
-Use Node `24` from `.nvmrc`.
+Use Node `26` from `.nvmrc`.
 
 ```bash
 npm ci
