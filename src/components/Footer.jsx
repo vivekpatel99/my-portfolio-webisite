@@ -14,8 +14,8 @@ const Footer = () => {
     };
 
     return (
-        <footer id="site-footer" className="flex-shrink-0 px-7 pb-[22px] bg-[#0C0D0D]">
-            <div className="detection-panel relative max-w-[1120px] mx-auto bg-gradient-to-b from-[rgba(139,92,246,0.035)] to-transparent bg-[length:100%_50%] bg-no-repeat px-6 pt-[18px] pb-4">
+        <footer id="site-footer" className="shrink-0 px-7 pb-[22px] bg-[#0C0D0D]">
+            <div className="detection-panel relative max-w-[1120px] mx-auto bg-linear-to-b/srgb from-[rgba(139,92,246,0.035)] to-transparent bg-[length:100%_50%] bg-no-repeat px-6 pt-[18px] pb-4">
                 <DetectionLabel>{copy.footer}</DetectionLabel>
 
                 <div className="flex items-center justify-between gap-4 mb-3 flex-wrap">

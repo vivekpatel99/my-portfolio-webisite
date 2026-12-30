@@ -115,7 +115,7 @@ const Layout = () => {
           data-testid="cookie-consent-spacer"
           aria-hidden="true"
         />
-        <main id="main-content" className="flex-grow">
+        <main id="main-content" className="grow">
           <RouteErrorBoundary resetKey={location.key}>
             {/* Keyed by path so a lazy fallback replaces the previous page.
                 An unkeyed fragment child keeps the old headings mounted beside RouteLoading. */}

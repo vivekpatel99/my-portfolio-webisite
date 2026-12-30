@@ -54,7 +54,6 @@ export const assertNoBlockedRequests = (blockedRequests) => {
 const buildInputs = Object.freeze([
   'src', 'public', 'publication', 'plugins', 'tools', 'convex',
   'index.html', 'package.json', 'vite.config.js',
-  'postcss.config.js', 'tailwind.config.js',
 ]);
 
 const copyBuildInputs = async (sourceRoot, destinationRoot) => {

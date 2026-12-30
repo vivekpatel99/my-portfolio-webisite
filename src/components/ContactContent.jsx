@@ -121,7 +121,7 @@ export default function ContactContent({ children }) {
               <div className="space-y-[14px]">
                 {copy.nextSteps.map((step, index) => (
                   <div key={step} className="step flex gap-[10px]">
-                    <div className="tick flex-shrink-0 w-[14px] h-[14px] mt-[3px] border border-[rgba(139,92,246,0.7)] relative after:content-[''] after:absolute after:left-[3px] after:top-[1px] after:w-[5px] after:h-2 after:border-r-[1.5px] after:border-b-[1.5px] after:border-[#8B5CF6] after:rotate-[40deg]"></div>
+                    <div className="tick shrink-0 w-[14px] h-[14px] mt-[3px] border border-[rgba(139,92,246,0.7)] relative after:content-[''] after:absolute after:left-[3px] after:top-[1px] after:w-[5px] after:h-2 after:border-r-[1.5px] after:border-b-[1.5px] after:border-[#8B5CF6] after:rotate-[40deg]"></div>
                     <p className="text-[0.85rem] leading-[1.5] text-[#9ca3af]">
                       <strong className="text-white font-semibold">{copy.step} {index + 1}:</strong> {step}
                     </p>

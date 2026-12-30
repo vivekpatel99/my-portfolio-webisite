@@ -119,7 +119,7 @@ const CaseStudyCollection = ({ stories = collectionCaseStudies, children = null 
   if (stories.length === 0) {
     return boundary(
       React.createElement('p', { role: 'status', 'aria-live': 'polite', className: 'mb-6 text-sm text-gray-400' }, german ? '0 von 0 Fallstudien angezeigt' : 'Showing 0 of 0 case studies'),
-      React.createElement('p', { className: 'rounded-lg border border-white/10 bg-white/[0.04] p-8 text-center text-gray-400' }, german ? 'Derzeit sind keine Fallstudien verfügbar.' : 'No case studies are available yet.'),
+      React.createElement('p', { className: 'rounded-lg border border-divider bg-white/[0.04] p-8 text-center text-gray-400' }, german ? 'Derzeit sind keine Fallstudien verfügbar.' : 'No case studies are available yet.'),
     );
   }
 

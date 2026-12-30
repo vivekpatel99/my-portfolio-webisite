@@ -1,14 +1,12 @@
 /**
  * @vitest-environment jsdom
  */
-import { resolve } from 'node:path';
 import postcss from 'postcss';
 import selectorParser from 'postcss-selector-parser';
 import React from 'react';
-import tailwindcss from 'tailwindcss';
-import loadConfig from 'tailwindcss/loadConfig.js';
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { buildSiteCss } from '../../../tools/build-site-css.js';
 import {
   Toast,
   ToastAction,
@@ -18,8 +16,6 @@ import {
   ToastTitle,
   ToastViewport,
 } from './toast';
-
-const tailwindConfigPath = resolve(process.cwd(), 'tailwind.config.js');
 
 function collectEmittedClassNames(root) {
   const classNames = new Set();
@@ -50,9 +46,14 @@ function classesOf(element) {
 }
 
 describe('Toast', () => {
+  let emittedClasses;
+  beforeAll(async () => {
+    emittedClasses = collectEmittedClassNames(postcss.parse(await buildSiteCss()));
+  });
+
   afterEach(() => cleanup());
 
-  it('gives the destructive variant semantic surface and border utilities that emit CSS', async () => {
+  it('gives the destructive variant semantic surface and border utilities that emit CSS', () => {
     const toast = renderToast('destructive');
     const classes = classesOf(toast);
 
@@ -61,17 +62,25 @@ describe('Toast', () => {
     expect(classes).not.toContain('bg-[hsl(var(--destructive))]');
     expect(classes).not.toContain('border-[hsl(var(--destructive))]');
 
-    const config = loadConfig(tailwindConfigPath);
-    const result = await postcss([
-      tailwindcss({
-        ...config,
-        content: [{ raw: toast.outerHTML, extension: 'html' }],
-      }),
-    ]).process('@tailwind utilities;', { from: undefined });
-    const emittedClasses = collectEmittedClassNames(result.root);
-
     expect(emittedClasses.has('bg-destructive')).toBe(true);
     expect(emittedClasses.has('border-destructive')).toBe(true);
+  });
+
+  it('emits the toast animations and their reduced-motion overrides', () => {
+    const classes = classesOf(renderToast('default'));
+    for (const utility of [
+      'data-[state=open]:animate-in',
+      'data-[state=open]:slide-in-from-top-full',
+      'data-[state=closed]:animate-out',
+      'data-[state=closed]:fade-out-80',
+      'data-[state=closed]:slide-out-to-right-full',
+      'data-[swipe=end]:animate-out',
+      'motion-reduce:data-[state=open]:animate-none',
+      'motion-reduce:data-[state=closed]:animate-none',
+    ]) {
+      expect(classes).toContain(utility);
+      expect(emittedClasses.has(utility), utility).toBe(true);
+    }
   });
 
   it('does not slide the toast when the visitor prefers reduced motion', () => {
@@ -111,14 +120,6 @@ describe('Toast', () => {
     const destructiveClasses = [...action.classList].filter((className) =>
       className.startsWith('group-[.destructive]'),
     );
-    const config = loadConfig(tailwindConfigPath);
-    const result = await postcss([
-      tailwindcss({
-        ...config,
-        content: [{ raw: action.outerHTML, extension: 'html' }],
-      }),
-    ]).process('@tailwind utilities;', { from: undefined });
-    const emittedClasses = collectEmittedClassNames(result.root);
 
     expect(destructiveClasses).toEqual(expect.arrayContaining([
       'group-[.destructive]:border-destructive/30',

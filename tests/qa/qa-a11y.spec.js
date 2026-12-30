@@ -9,7 +9,25 @@ import { serviceOffers } from '../../src/data/serviceOffers.js';
 import { HOURLY_RATE_LABEL } from '../../src/config/pricing.js';
 
 const measureRenderedContrast = (target) => {
+  // getComputedStyle resolves color-mix() opacity utilities to CSS Color 4.
+  // Let the browser convert to sRGB without quantizing translucent pixels.
+  const convertedColors = new Map();
+  const colorToken = /(?:rgba?|oklab|oklch|color)\([^)]*\)|#[\da-f]{3,8}\b|\btransparent\b/i;
   const parseColor = (value) => {
+    if (/^(?:oklab|oklch|color)\(/i.test(value)) {
+      if (convertedColors.has(value)) return convertedColors.get(value);
+      const probe = document.createElement('span');
+      probe.style.color = `color(from ${value} srgb r g b)`;
+      document.head.append(probe);
+      const srgb = getComputedStyle(probe).color;
+      probe.remove();
+      const channels = srgb.match(/^color\(srgb ([^)]+)\)$/)?.[1].split(/[ /]+/).map(Number);
+      if (!channels || !channels.every(Number.isFinite)) throw new Error(`Cannot resolve ${value} to sRGB`);
+      const rgb = channels.slice(0, 3).map((channel) => Math.min(1, Math.max(0, channel)) * 255);
+      const result = { rgb, alpha: channels[3] ?? 1 };
+      convertedColors.set(value, result);
+      return result;
+    }
     const match = value.match(/rgba?\(([^)]+)\)/);
     if (match) {
       const channels = match[1].replaceAll('/', ' ').trim().split(/[ ,]+/).filter(Boolean);
@@ -48,7 +66,8 @@ const measureRenderedContrast = (target) => {
     layers.push(value.slice(start));
     return layers;
   };
-  const cssColors = (value) => (value.match(/rgba?\([^)]*\)|#[\da-f]{3,8}\b|\btransparent\b/gi) ?? [])
+  const colorTokens = new RegExp(colorToken.source, 'gi');
+  const cssColors = (value) => (value.match(colorTokens) ?? [])
     .map(parseColor)
     .filter(Boolean);
   // CSS gradients interpolate in premultiplied-alpha space, so a transparent stop
@@ -152,7 +171,7 @@ const measureRenderedContrast = (target) => {
         ((point.x - startX) * dx + (point.y - startY) * dy) / length));
     }
     const stops = parts.slice(firstColorIndex).map((part) => {
-      const match = part.match(/rgba?\([^)]*\)|#[\da-f]{3,8}\b|\btransparent\b/i);
+      const match = part.match(colorToken);
       if (!match) return null;
       const color = parseColor(match[0]);
       const position = part.slice(match.index + match[0].length).trim().match(/^(-?\d*\.?\d+)(%|px)/);
@@ -719,6 +738,18 @@ const expectRenderedForeground = async (locator, label, expected) => {
     { message: label },
   ).toBe(expected);
 };
+
+test('contrast measurement resolves translucent CSS Color 4 fills and gradient stops', async ({ page }) => {
+  await page.setContent(`<div style="background:black">
+    <div style="background:color-mix(in oklab, white 20%, transparent)">
+      <span style="color:color(srgb 1 1 1);background:linear-gradient(oklab(100% 0 0 / 50%) 80%,transparent)">Label</span>
+    </div>
+  </div>`);
+  const result = await renderedContrast(page.locator('span'));
+  expect(result.foreground.map(Math.round)).toEqual([255, 255, 255]);
+  expect(result.background.map(Math.round)).toEqual([153, 153, 153]);
+  expect(result.ratio).toBeLessThan(4.5);
+});
 
 test('contrast measurement samples radial lights only where they paint behind text', async ({ page }) => {
   const layers = Array.from({ length: 6 }, () => 'radial-gradient(ellipse 20% 30% at 10% 50%, rgba(0,0,0,0.8) 0%, transparent 70%)').join(',');
