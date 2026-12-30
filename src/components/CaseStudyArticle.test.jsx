@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { readFileSync } from 'node:fs';
 import React from 'react';
+import { clickAllowsNavigation } from '@/test/clickAllowsNavigation';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -38,9 +39,8 @@ describe('case study internal navigation', () => {
       <CaseStudyArticle story={story} /><Location />
     </MemoryRouter>);
     for (const options of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
-      const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...options });
-      screen.getByRole('link', { name, exact: true }).dispatchEvent(event);
-      expect(event.defaultPrevented).toBe(false);
+      const link = screen.getByRole('link', { name, exact: true });
+      expect(clickAllowsNavigation(link, options)).toBe(true);
       expect(screen.getByTestId('location').textContent).toBe('/project/synthetic-story/');
     }
   });

@@ -202,7 +202,7 @@ function buildFixture(onTestFinished, { publicationOnly = false } = {}) {
   for (const source of ['index.html', 'package.json', 'vite.config.js', 'vitest.config.ts']) cpSync(source, path.join(directory, source));
   // Fixture runners share dependencies, but never their transform/results caches.
   const testConfig = path.join(directory, 'vitest.config.ts');
-  writeFileSync(testConfig, readFileSync(testConfig, 'utf8').replace('defineConfig({', "defineConfig({ cacheDir: path.join(__dirname, '.vitest-cache'),"));
+  writeFileSync(testConfig, readFileSync(testConfig, 'utf8').replace('defineConfig({', "defineConfig({ cacheDir: path.join(import.meta.dirname, '.vitest-cache'),"));
   if (publicationOnly) {
     // These lifecycle cases exercise publication, not unrelated application code.
     // The publish/withdraw case below still builds the complete SPA twice.

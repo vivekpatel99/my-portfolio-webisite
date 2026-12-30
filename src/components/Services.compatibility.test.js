@@ -1,22 +1,17 @@
 // @vitest-environment node
 import React from 'react';
-import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as router from 'react-router-dom';
 import { StaticRouter } from 'react-router-dom';
 import { expect, it } from 'vitest';
-import { transformWithEsbuild } from 'vite';
+import { build } from 'vite';
 import * as frames from './DetectionFrame';
 import * as catalog from '@/data/serviceOffers';
 import * as pricing from '@/config/pricing';
 import * as locale from '@/lib/locale.js';
 
 it('renders service offers without lookbehind support after the Safari 14 transform', async () => {
-  const source = readFileSync(new URL('./Services.jsx', import.meta.url), 'utf8');
-  const { code } = await transformWithEsbuild(source, 'Services.jsx', {
-    loader: 'jsx', target: 'safari14', format: 'cjs', jsx: 'transform',
-  });
   const module = { exports: {} };
   const imports = {
     react: React,
@@ -26,8 +21,20 @@ it('renders service offers without lookbehind support after the Safari 14 transf
     '@/config/pricing': pricing,
     '@/lib/locale.js': locale,
   };
-  runInNewContext(code, {
+  const [result] = await build({
+    configFile: false,
+    logLevel: 'error',
+    oxc: { jsx: { runtime: 'classic' } },
+    build: {
+      lib: { entry: 'src/components/Services.jsx', formats: ['cjs'] },
+      target: 'safari14',
+      write: false,
+      rolldownOptions: { external: Object.keys(imports), output: { exports: 'named' } },
+    },
+  });
+  runInNewContext(result.output[0].code, {
     module,
+    exports: module.exports,
     require: (name) => imports[name],
     RegExp: function (pattern, flags) {
       if (String(pattern).includes('(?<=') || String(pattern).includes('(?<!')) {

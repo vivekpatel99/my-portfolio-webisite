@@ -56,7 +56,11 @@ const StatefulHome = () => {
 
 let navigate;
 const NavigateProbe = () => {
-  navigate = useNavigate();
+  const routerNavigate = useNavigate();
+  useEffect(() => {
+    navigate = routerNavigate;
+    return () => { navigate = undefined; };
+  }, [routerNavigate]);
   return null;
 };
 

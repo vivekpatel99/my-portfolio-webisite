@@ -229,7 +229,8 @@ describe('Hero rotating annotations', () => {
   let readOriginalStyle;
 
   beforeEach(() => {
-    vi.useFakeTimers();
+    // Count the rotation timer and fade frames without jsdom's setImmediate tasks.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     reducedMotion = false;
     visibility = 'visible';
     mediaListeners = new Set();

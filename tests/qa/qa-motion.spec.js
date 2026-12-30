@@ -57,7 +57,8 @@ async function expectMotionPreference(page, reduce) {
 // from the moment it is inserted into the DOM, not after goto resolves.
 function installEntranceSampler(sampleTimes) {
   const targets = {
-    route: '#main-content > div:has(h1)',
+    // Static policy HTML also contains a heading. Sample the animated React wrapper on mount.
+    route: '#main-content > [data-page-entrance]:has(h1)',
     consent: '[role="dialog"][aria-labelledby="cookie-consent-title"]',
     toast: 'li[data-state="open"]',
   };
@@ -223,7 +224,7 @@ function expectNormalConsentEntrance(samples, label) {
 async function expectReadableRoute(page) {
   const heading = page.locator('#main-content h1').first();
   await expect(heading).toBeVisible();
-  await expect.poll(() => page.locator('#main-content > div:has(h1)').evaluate(
+  await expect.poll(() => page.locator('#main-content > [data-page-entrance]:has(h1)').evaluate(
     (element) => Number(getComputedStyle(element).opacity),
   )).toBeGreaterThan(READABLE_OPACITY);
 }

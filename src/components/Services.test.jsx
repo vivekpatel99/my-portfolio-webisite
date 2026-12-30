@@ -2,7 +2,8 @@
  * @vitest-environment jsdom
  */
 import React from 'react';
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { clickAllowsNavigation } from '@/test/clickAllowsNavigation';
+import { cleanup, render, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import Services from './Services';
@@ -88,8 +89,8 @@ describe('Services offers', () => {
       expect(link.textContent).toBe(`Scope details for ${offer.title.toLowerCase()} →`);
       expect(card.querySelectorAll('a')).toHaveLength(1);
       expect(link.querySelector('a, button, input, [tabindex]')).toBeNull();
-      expect(fireEvent.click(link, { button: 0, metaKey: true })).toBe(true);
-      expect(fireEvent.click(link, { button: 0, ctrlKey: true })).toBe(true);
+      expect(clickAllowsNavigation(link, { button: 0, metaKey: true })).toBe(true);
+      expect(clickAllowsNavigation(link, { button: 0, ctrlKey: true })).toBe(true);
     });
   });
 

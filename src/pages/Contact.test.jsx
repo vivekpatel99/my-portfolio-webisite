@@ -361,6 +361,7 @@ describe("Contact form", () => {
       return nextFrame;
     });
     const cancelFrame = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => frames.delete(id));
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     let navigate;
     const Navigation = () => { navigate = useNavigate(); return null; };
     let resolveSubmission;
@@ -395,6 +396,7 @@ describe("Contact form", () => {
     } finally {
       requestFrame.mockRestore();
       cancelFrame.mockRestore();
+      scrollTo.mockRestore();
     }
   });
 
@@ -1038,10 +1040,12 @@ describe('#230: contact outcome focus and receipt', () => {
       const pending = deferred();
       mockSubmitLead.mockImplementationOnce(() => pending.promise);
       await user.click(container.querySelector(field));
+      expect(document.activeElement).toBe(container.querySelector(field));
       await user.keyboard('{Enter}');
       expect(mockSubmitLead).toHaveBeenCalledTimes(attempt);
       expect(submitButton().disabled).toBe(true);
-      expect(document.activeElement).toBe(container.querySelector(field));
+      // Disabling the focused field during submission moves focus to the body.
+      await waitFor(() => expect(document.activeElement).toBe(document.body));
 
       await act(async () => {
         pending.reject({ data: EMAIL_RATE_LIMIT_ERROR });
