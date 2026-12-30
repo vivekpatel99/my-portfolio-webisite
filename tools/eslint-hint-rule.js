@@ -1,31 +1,16 @@
-function fill(template, data = {}) {
-  return String(template).replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key) => (
-    data[key] == null ? '' : String(data[key])
-  ));
-}
-
 /** Append "Use this instead" to every report from a plugin rule. */
 export function hintRule(rule, hint) {
   if (!hint || typeof rule?.create !== 'function') return rule;
   return {
     ...rule,
     create(context) {
-      const report = context.report.bind(context);
-      // `report` is non-configurable on ESLint's context, so a Proxy cannot replace it.
+      // Define an own method because ESLint freezes the original context.
       const wrapped = Object.create(context, {
         report: {
-          configurable: true,
-          writable: true,
-          value: (descriptor, ...rest) => {
-            if (!descriptor || typeof descriptor !== 'object' || (!descriptor.message && !descriptor.messageId)) {
-              return report(descriptor, ...rest);
-            }
-            const template = descriptor.message
-              || rule.meta?.messages?.[descriptor.messageId]
-              || '';
-            const base = fill(template, descriptor.data).trim();
-            const message = `${base}${base ? ' ' : ''}Use this instead: ${hint}`;
-            return report({ ...descriptor, message, messageId: undefined });
+          value({ messageId, message, ...descriptor }) {
+            const template = message ?? rule.meta.messages[messageId];
+            // Let ESLint interpolate report data and process fixes and suggestions.
+            context.report({ ...descriptor, message: `${template} Use this instead: ${hint}` });
           },
         },
       });

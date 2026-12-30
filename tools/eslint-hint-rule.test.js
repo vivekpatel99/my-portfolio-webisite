@@ -22,3 +22,18 @@ it.each([
     message: expect.stringContaining(`Use this instead: ${hints[ruleId]}`),
   }));
 });
+
+it.each([
+  ['@eslint-react/no-missing-key', 'items.map(item => <li>{item}</li>)'],
+  ['jsx-a11y-x/alt-text', '<img src="logo.svg" />'],
+])('wraps native plugin reports for %s', async (ruleId, expression) => {
+  const [result] = await eslint.lintText(
+    `export function Example({ items }) { return ${expression}; }`,
+    { filePath: 'src/Example.jsx' },
+  );
+  expect(result.messages).toContainEqual(expect.objectContaining({
+    ruleId,
+    severity: 2,
+    message: expect.stringContaining(`Use this instead: ${hints[ruleId]}`),
+  }));
+});

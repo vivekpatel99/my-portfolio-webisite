@@ -1,27 +1,37 @@
-import jsxA11y from 'eslint-plugin-jsx-a11y';
-import react from 'eslint-plugin-react';
+import jsxA11y from 'eslint-plugin-jsx-a11y-x';
+import react from '@eslint-react/eslint-plugin';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import { assertHinted, hintPlugin } from './tools/eslint-hint-rule.js';
+import { safeTargetBlank } from './tools/eslint-target-blank.js';
 import { hints } from './tools/eslint-hints.js';
 
-const hintedReact = hintPlugin(react, 'react', hints);
+const hintedReact = hintPlugin(react, '@eslint-react', hints);
 const hintedHooks = hintPlugin(reactHooks, 'react-hooks', hints);
-const hintedA11y = hintPlugin(jsxA11y, 'jsx-a11y', hints);
+const hintedA11y = hintPlugin(jsxA11y, 'jsx-a11y-x', hints);
 
 const reactRules = {
-  ...react.configs.flat.recommended.rules,
-  ...react.configs.flat['jsx-runtime'].rules,
-  ...jsxA11y.flatConfigs.recommended.rules,
+  // Automatic JSX runtime. Props are tested, and apostrophes in JSX text are allowed.
+  ...jsxA11y.configs.recommended.rules,
   ...reactHooks.configs.flat.recommended.rules,
-  // Apostrophes in JSX text are fine in React. Write the character; do not use &apos;.
-  'react/no-unescaped-entities': 'off',
-  // This project has no PropTypes. Cover props with tests.
-  'react/prop-types': 'off',
-  'react/jsx-no-target-blank': ['error', {
-    allowReferrer: false,
-    enforceDynamicLinks: 'always',
-  }],
+  '@eslint-react/no-missing-component-display-name': 'error',
+  '@eslint-react/no-missing-key': 'error',
+  '@eslint-react/jsx-no-comment-textnodes': 'error',
+  '@eslint-react/jsx-no-children-prop': 'error',
+  '@eslint-react/dom-no-dangerously-set-innerhtml-with-children': 'error',
+  '@eslint-react/no-direct-mutation-state': 'error',
+  '@eslint-react/dom-no-find-dom-node': 'error',
+  '@eslint-react/dom-no-render-return-value': 'error',
+  '@eslint-react/dom-no-render': 'error',
+  '@eslint-react/dom-no-hydrate': 'error',
+  '@eslint-react/dom-no-unknown-property': 'error',
+  '@eslint-react/no-component-will-mount': 'error',
+  '@eslint-react/no-unsafe-component-will-mount': 'error',
+  '@eslint-react/no-component-will-receive-props': 'error',
+  '@eslint-react/no-unsafe-component-will-receive-props': 'error',
+  '@eslint-react/no-component-will-update': 'error',
+  '@eslint-react/no-unsafe-component-will-update': 'error',
+  'portfolio/safe-target-blank': 'error',
 };
 assertHinted({ ...reactRules, 'no-undef': 'error' }, hints);
 
@@ -32,9 +42,10 @@ const language = {
 };
 
 const reactPlugins = {
-  react: hintedReact,
+  '@eslint-react': hintedReact,
+  portfolio: hintPlugin({ rules: { 'safe-target-blank': safeTargetBlank } }, 'portfolio', hints),
   'react-hooks': hintedHooks,
-  'jsx-a11y': hintedA11y,
+  'jsx-a11y-x': hintedA11y,
 };
 
 // Vite replaces process.env in browser bundles. Do not read other Node globals there.
@@ -58,7 +69,7 @@ export default [
     files: ['src/**/*.{js,jsx}'],
     plugins: reactPlugins,
     languageOptions: { ...language, globals: { ...globals.es2022, ...browserGlobals } },
-    settings: { react: { version: '19.3' } },
+    settings: { 'react-x': { version: '19.3.1' } },
     rules: { ...reactRules, 'no-undef': 'error' },
   },
   {
@@ -68,7 +79,7 @@ export default [
       ...language,
       globals: { ...globals.es2022, ...globals.node, ...browserGlobals },
     },
-    settings: { react: { version: '19.3' } },
+    settings: { 'react-x': { version: '19.3.1' } },
     rules: { ...reactRules, 'no-undef': 'error' },
   },
   {
