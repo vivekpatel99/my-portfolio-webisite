@@ -100,8 +100,8 @@ Important frontend files:
 Styling is Tailwind-first:
 
 - `src/index.css` defines base CSS variables, dark theme defaults, scroll offsets, custom cursor behavior, and reduced-motion behavior.
-- `tailwind.config.js` extends theme tokens, including `accent.purple` (`#7C3AED`), CSS-variable colors, and border radii.
-- `postcss.config.js` wires Tailwind and Autoprefixer.
+- The same stylesheet maps theme colors and radii, preserves the sRGB palette and centered container, and imports `tw-animate-css` for toast motion.
+- `vite.config.js` compiles Tailwind CSS 4 through `@tailwindcss/vite`. Utility scanning is scoped to JavaScript and JSX under `src/`.
 
 Reusable UI primitives live in `src/components/ui/`. They are shadcn-style local wrappers around Radix UI, CVA, and Tailwind utilities. Use these first for buttons, checkbox, collapsible, toast, and toaster behavior.
 

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import caseStudyPublicationPlugin from './plugins/vite-plugin-case-study-publication.js';
@@ -11,6 +12,7 @@ export default defineConfig({
 		pricingHtmlPlugin(),
 		publication,
 		react(),
+		tailwindcss(),
 	],
 	optimizeDeps: {
 		// Avoid a dev-server reload when consent first enables lazy telemetry.

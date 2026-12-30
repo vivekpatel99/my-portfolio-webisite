@@ -11,7 +11,7 @@ export default function CookiePolicyContent({ onManageCookies }) {
   const copy = cookieCopy[locale];
   return (
     <div className="bg-[#0C0D0D] text-white py-24 sm:py-32">
-      <div className="container mx-auto px-6 max-w-4xl break-words">
+      <div className="container mx-auto px-6 max-w-4xl wrap-break-word">
         <h1 className="text-4xl md:text-5xl font-bold text-white mb-8">{copy.title}</h1>
         <p className="text-gray-400 mb-6">{copy.updated}</p>
 
@@ -19,20 +19,20 @@ export default function CookiePolicyContent({ onManageCookies }) {
           <p>{copy.introduction}</p>
           <p>{copy.personalData} <Link to={localizedPath("/legal/", locale)} className="text-accent-purple-text underline underline-offset-2">{copy.privacyPolicy}</Link>.</p>
 
-          <h2 className="text-2xl font-bold text-white mt-8">{copy.definitionHeading}</h2>
+          <h2 className="text-2xl font-bold text-white">{copy.definitionHeading}</h2>
           <p>{copy.definition}</p>
 
-          <h2 className="text-2xl font-bold text-white mt-8">{copy.useHeading}</h2>
+          <h2 className="text-2xl font-bold text-white">{copy.useHeading}</h2>
           <p>{copy.firstParty}</p>
           <p>{copy.thirdParty}</p>
 
-          <h2 className="text-2xl font-bold text-white mt-8">{copy.typesHeading}</h2>
+          <h2 className="text-2xl font-bold text-white">{copy.typesHeading}</h2>
           <ul className="list-disc pl-5 space-y-2">
             <li><strong>{copy.necessaryLabel}</strong> {copy.necessary} <code className="break-all">{COOKIE_CONSENT_KEY}</code>{copy.storageExplanation}</li>
             <li><strong>{copy.analyticsLabel}</strong> {copy.analytics}</li>
           </ul>
 
-          <h2 className="text-2xl font-bold text-white mt-8">{copy.preferencesHeading}</h2>
+          <h2 className="text-2xl font-bold text-white">{copy.preferencesHeading}</h2>
           <p>{copy.managePreferences}</p>
           <p>{copy.browserSettings}</p>
         </div>

@@ -5,8 +5,7 @@ import { createHash } from 'node:crypto';
 import { imageSize } from 'image-size';
 import React from 'react';
 import { StaticRouter } from 'react-router-dom';
-import postcss from 'postcss';
-import tailwindcss from 'tailwindcss';
+import { buildSiteCss } from './build-site-css.js';
 import CaseStudyCard from '../src/components/CaseStudyCard.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import CaseStudyArticle from '../src/components/CaseStudyArticle.js';
@@ -52,7 +51,7 @@ export const libraryPreviewPage = (stories) => `<!doctype html>
 export async function createCaseStudyPreviewServer({ stories, assets = {}, candidateDirectory, port = 4173 } = {}) {
   if (!previewIsAllowed()) throw new Error('Case-study preview is refused in CI or production');
   if (!Array.isArray(stories) || stories.length === 0) throw new Error('Case-study preview requires at least one prepared story');
-  const previewCss = (await postcss([tailwindcss(path.resolve('tailwind.config.js'))]).process(`@tailwind base; @tailwind components; @tailwind utilities;\n${detectionCss}`, { from: undefined })).css;
+  const previewCss = `${await buildSiteCss()}\n${detectionCss}`;
   const bySlug = new Map(stories.map((story) => [story.slug, story]));
   const referenced = new Set();
   const collect = (nodes) => (nodes ?? []).forEach((node) => { if (node.type === 'image') referenced.add(node.src); if (node.children) collect(node.children); if (node.items) node.items.forEach((item) => collect(item.children)); });

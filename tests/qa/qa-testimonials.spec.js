@@ -184,9 +184,12 @@ test('controls are non-overlapping targets of at least 44x44 with decorative dia
   const marks = await slides.evaluateAll((buttons) => buttons.map((button) => {
     const mark = button.querySelector('span[aria-hidden="true"]');
     const style = mark ? getComputedStyle(mark) : null;
+    const buttonStyle = getComputedStyle(button);
     return {
-      buttonTransform: getComputedStyle(button).transform,
+      buttonTransform: buttonStyle.transform,
+      buttonRotate: buttonStyle.rotate ?? 'none',
       markTransform: style?.transform ?? 'none',
+      markRotate: style?.rotate ?? 'none',
       markColor: style?.backgroundColor ?? '',
       markSize: mark ? [mark.offsetWidth, mark.offsetHeight] : [],
       current: button.getAttribute('aria-current') === 'true',
@@ -194,7 +197,8 @@ test('controls are non-overlapping targets of at least 44x44 with decorative dia
   }));
   for (const mark of marks) {
     expect(mark.buttonTransform).toBe('none');
-    expect(mark.markTransform).not.toBe('none');
+    expect(mark.buttonRotate).toBe('none');
+    expect(mark.markTransform !== 'none' || mark.markRotate !== 'none').toBe(true);
     expect(mark.markSize).toEqual(mark.current ? [8, 8] : [5, 5]);
   }
   expect(marks.find((mark) => mark.current).markColor).toBe('rgb(139, 92, 246)');

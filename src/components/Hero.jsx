@@ -259,7 +259,7 @@ const Hero = () => {
         <div className="max-w-[1320px] mx-auto flex flex-col gap-0 max-md:gap-0">
           {/* Status badge */}
           <div className="relative flex items-center justify-between gap-4 flex-wrap mb-5 md:mb-7">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/[0.12] bg-white/[0.03]">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[rgba(255,255,255,0.12)] bg-[rgba(255,255,255,0.03)]">
               <span className="w-[7px] h-[7px] rounded-full bg-[#8B5CF6] shadow-[0_0_8px_rgba(139,92,246,0.65)]" />
               <span className="text-[11px] font-mono tracking-wider uppercase text-gray-400">{german ? 'Inferenz aktiv' : 'Inference online'}</span>
             </div>
@@ -280,13 +280,13 @@ const Hero = () => {
                 <DetectionLabel>{german ? 'Profilrechnung' : 'Profile Invoice'}</DetectionLabel>
 
                 {/* Header */}
-                <div className="flex justify-end items-start mb-1 pb-1.5 border-b border-white/[0.08] max-md:mb-1 max-md:pb-1">
+                <div className="flex justify-end items-start mb-1 pb-1.5 border-b border-[rgba(255,255,255,0.08)] max-md:mb-1 max-md:pb-1">
                   <div className="text-right font-mono text-[10px] leading-relaxed text-gray-400">
                     <strong className="block text-gray-400 font-medium tracking-wider">INV-VP-0045</strong>
                   </div>
                 </div>
 
-                <div className="max-md:grid max-md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.85fr)] max-md:gap-x-2 max-[359px]:grid-cols-1">
+                <div className="max-md:grid max-md:grid-cols-[minmax(0,0.95fr)_minmax(0,1.85fr)] max-md:gap-x-2 narrow:grid-cols-1">
                   <div className="mb-1 max-md:min-w-0">
                     <div {...fieldBoxProps('name', '')}>
                       <FieldLabel field="name" german={german} />
@@ -309,17 +309,17 @@ const Hero = () => {
                 </div>
 
                 {/* Proofs folded under role */}
-                <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 mb-4 max-md:gap-x-3 max-[359px]:grid-cols-1 max-[359px]:gap-y-2" role="group" aria-label={german ? 'Erfasste Referenzen' : 'Detected credentials'}>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 mb-4 max-md:gap-x-3 narrow:grid-cols-1 narrow:gap-y-2" role="group" aria-label={german ? 'Erfasste Referenzen' : 'Detected credentials'}>
                   <div className="min-w-0">
                     <div {...fieldBoxProps('credential', '')}>
                       <FieldLabel field="credential" german={german} />
                       <span className="hero-field-value flex items-center gap-[7px]">
-                        <span className="flex-shrink-0 w-3 h-3 text-purple-400 opacity-90 max-[359px]:hidden" aria-hidden="true">
+                        <span className="shrink-0 w-3 h-3 text-purple-400 opacity-90 narrow:hidden" aria-hidden="true">
                           <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" className="w-full h-full">
                             <path d="M7 1.5l1.4 2.8 3.1.45-2.25 2.2.53 3.1L7 8.6 4.22 10.05l.53-3.1L2.5 4.75l3.1-.45L7 1.5z"/>
                           </svg>
                         </span>
-                        <span className="text-[0.88rem] font-semibold tracking-[-0.01em] text-white leading-[1.2] whitespace-nowrap max-md:text-[0.84rem] max-md:whitespace-normal max-[359px]:text-[0.75rem] max-[359px]:whitespace-nowrap" lang="en">Top Rated Plus</span>
+                        <span className="text-[0.88rem] font-semibold tracking-[-0.01em] text-white leading-[1.2] whitespace-nowrap max-md:text-[0.84rem] max-md:whitespace-normal narrow:text-[0.75rem] narrow:whitespace-nowrap" lang="en">Top Rated Plus</span>
                       </span>
                     </div>
                     <p className="mt-[5px] ml-[2px] font-mono text-[9px] leading-[1.2] tracking-[0.04em] text-gray-400">{german ? 'Freelancer auf Upwork' : 'Upwork freelancer'}</p>
@@ -328,12 +328,12 @@ const Hero = () => {
                     <div {...fieldBoxProps('success', '')}>
                       <FieldLabel field="success" german={german} />
                       <span className="hero-field-value flex items-center gap-[7px]">
-                        <span className="flex-shrink-0 w-3 h-3 text-purple-400 opacity-90 max-[359px]:hidden" aria-hidden="true">
+                        <span className="shrink-0 w-3 h-3 text-purple-400 opacity-90 narrow:hidden" aria-hidden="true">
                           <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" className="w-full h-full">
                             <path d="M2.5 7.2l3.2 3.1L11.5 3.8"/>
                           </svg>
                         </span>
-                        <span className="text-[0.88rem] font-semibold tracking-[-0.01em] text-white leading-[1.2] whitespace-nowrap max-md:text-[0.84rem] max-md:whitespace-normal max-[359px]:text-[0.75rem] max-[359px]:whitespace-nowrap">{german ? '100 % Auftragserfolg' : '100% Job Success'}</span>
+                        <span className="text-[0.88rem] font-semibold tracking-[-0.01em] text-white leading-[1.2] whitespace-nowrap max-md:text-[0.84rem] max-md:whitespace-normal narrow:text-[0.75rem] narrow:whitespace-nowrap">{german ? '100 % Auftragserfolg' : '100% Job Success'}</span>
                       </span>
                     </div>
                     <p className="mt-[5px] ml-[2px] font-mono text-[9px] leading-[1.2] tracking-[0.04em] text-gray-400">{german ? 'Erfolgsquote auf Upwork' : 'Client delivery record'}</p>
@@ -343,14 +343,14 @@ const Hero = () => {
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={german ? 'Upwork-Profil mit Referenzen und Kundenbewertungen ansehen' : 'View Upwork profile for credentials and client feedback'}
-                    className="col-span-2 max-[359px]:col-span-1 justify-self-start mt-2 text-xs text-[#a78bfa] underline underline-offset-4 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#a78bfa]"
+                    className="col-span-2 narrow:col-span-1 justify-self-start mt-2 text-xs text-[#a78bfa] underline underline-offset-4 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#a78bfa]"
                   >
                     {german ? 'Upwork-Profil ansehen' : 'View Upwork profile'}
                   </a>
                 </div>
 
                 {/* Rate & Location columns */}
-                <div className="grid grid-cols-2 gap-x-[18px] gap-y-3 mb-2.5 max-md:mb-1.5 max-md:gap-y-2 max-[359px]:mb-0 max-[359px]:gap-x-2">
+                <div className="grid grid-cols-2 gap-x-[18px] gap-y-3 mb-2.5 max-md:mb-1.5 max-md:gap-y-2 narrow:mb-0 narrow:gap-x-2">
                   <div>
                     <div {...fieldBoxProps('rate', '')}>
                       <FieldLabel field="rate" german={german} />
@@ -370,7 +370,7 @@ const Hero = () => {
                 </div>
 
                 {/* Bio */}
-                <div className="mb-2.5 max-md:mb-1 max-[359px]:mb-0">
+                <div className="mb-2.5 max-md:mb-1 narrow:mb-0">
                   <p className="text-[0.78rem] leading-[1.4] text-gray-400 font-normal max-md:text-[0.72rem]">
                     {german ? 'Manuelle Dateneingabe, verstreute Webdaten und unstrukturierte Videos bremsen Teams aus. Ich entwickle Lösungen für die Dokumentenextraktion, n8n-Automatisierungen und Computer-Vision-Workflows, die diese Informationen nutzbar machen.' : 'Manual data entry, scattered website data, and unstructured video slow teams down. I build document extraction, n8n automation, and computer vision workflows to make that information usable.'}
                   </p>
@@ -381,7 +381,7 @@ const Hero = () => {
                   {['OCR', 'CV', 'n8n'].map((tag) => (
                     <span
                       key={tag}
-                      className="font-mono text-[11px] text-purple-200 px-2.5 py-1.5 max-[359px]:py-0.5 rounded-[3px] border border-white/[0.1] bg-white/[0.03]"
+                      className="font-mono text-[11px] text-purple-200 px-2.5 py-1.5 narrow:py-0.5 rounded-[3px] border border-divider bg-[rgba(255,255,255,0.03)]"
                     >
                       {tag}
                     </span>
@@ -397,7 +397,7 @@ const Hero = () => {
               >
                 <DetectionLabel aria-hidden="true">{german ? 'Anfrage' : 'Inquiry'}</DetectionLabel>
                 {german ? 'Kostenschätzung anfragen' : 'Request a Project Estimate'}
-                <ArrowRight className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </Link>
               <a
                 href="#portfolio"
@@ -405,7 +405,7 @@ const Hero = () => {
               >
                 <DetectionLabel aria-hidden="true">{german ? 'BISHERIGE ARBEITEN' : 'PREVIOUS WORK'}</DetectionLabel>
                 {german ? 'Fallstudien ansehen' : 'View Case Studies'}
-                <ArrowRight className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </a>
             </div>
 
@@ -480,10 +480,10 @@ const Hero = () => {
                     )}
 
                   </div>
-                  <span aria-hidden="true" className="absolute bottom-[22px] left-[22px] z-[4] inline-flex items-center gap-1.5 px-[9px] py-[5px] rounded-md bg-[rgba(18,18,22,0.88)] border border-[#8B5CF6]/35 font-mono text-[11px] text-purple-200 tracking-wide backdrop-blur-sm max-lg:bottom-0 max-lg:left-3 max-lg:translate-y-1/2 max-lg:whitespace-nowrap max-md:text-[10px] max-md:px-2 max-md:py-1">
+                  <span aria-hidden="true" className="absolute bottom-[22px] left-[22px] z-[4] inline-flex items-center gap-1.5 px-[9px] py-[5px] rounded-md bg-[rgba(18,18,22,0.88)] border border-[#8B5CF6]/35 font-mono text-[11px] text-purple-200 tracking-wide backdrop-blur-xs max-lg:bottom-0 max-lg:left-3 max-lg:translate-y-1/2 max-lg:whitespace-nowrap max-md:text-[10px] max-md:px-2 max-md:py-1">
                     {german ? 'ID 001 · ERFASST' : 'ID 001 · TRACKED'}
                   </span>
-                  <span aria-hidden="true" className="absolute bottom-[22px] right-[22px] z-[4] inline-flex items-center gap-1.5 px-[9px] py-[5px] rounded-md bg-[rgba(18,18,22,0.88)] border border-red-400/35 font-mono text-[11px] text-red-400 tracking-wide backdrop-blur-sm max-lg:bottom-0 max-lg:right-3 max-lg:translate-y-1/2 max-lg:whitespace-nowrap max-md:text-[10px] max-md:px-2 max-md:py-1">
+                  <span aria-hidden="true" className="absolute bottom-[22px] right-[22px] z-[4] inline-flex items-center gap-1.5 px-[9px] py-[5px] rounded-md bg-[rgba(18,18,22,0.88)] border border-red-400/35 font-mono text-[11px] text-red-400 tracking-wide backdrop-blur-xs max-lg:bottom-0 max-lg:right-3 max-lg:translate-y-1/2 max-lg:whitespace-nowrap max-md:text-[10px] max-md:px-2 max-md:py-1">
                     <span className="w-[7px] h-[7px] rounded-full bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.7)]" />
                     REC
                   </span>

@@ -190,13 +190,13 @@ const Header = ({ staticNavigation = false }) => {
       {/* Detection bar — thin hairline, not a boxed HUD */}
       <header
         ref={headerRef}
-        className="sticky top-0 z-40 bg-gradient-to-b from-[rgba(139,92,246,0.05)] to-[rgba(12,13,13,0.92)] backdrop-blur-[14px] border-b border-[rgba(139,92,246,0.38)]"
+        className="sticky top-0 z-40 bg-linear-to-b/srgb from-[rgba(139,92,246,0.05)] to-[rgba(12,13,13,0.92)] backdrop-blur-[14px] border-b border-[rgba(139,92,246,0.38)]"
       >
         <div
           className="max-w-[1120px] mx-auto px-7 flex items-center gap-3 lg:gap-[22px]"
           style={{ height: 'calc(var(--site-header-height) - 1px)' }}
         >
-          <Link to={home} replace={false} onClick={closeMenuOnNavigate} className="detection-utility flex items-center flex-shrink-0" aria-label={copy.homeLink}>
+          <Link to={home} replace={false} onClick={closeMenuOnNavigate} className="detection-utility flex items-center shrink-0" aria-label={copy.homeLink}>
             <img src={logos.logo} srcSet={logos.logoSrcSet} alt="" width="30" height="30" className="w-[30px] h-[30px] object-contain" />
           </Link>
 
@@ -222,7 +222,7 @@ const Header = ({ staticNavigation = false }) => {
           >
             <DetectionLabel aria-hidden="true">{copy.inquiry}</DetectionLabel>
             {copy.estimate}
-            <ArrowRight className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
           </Link>
 
           {staticNavigation ? (
@@ -257,7 +257,7 @@ const Header = ({ staticNavigation = false }) => {
                 >
                   <DetectionLabel aria-hidden="true">{copy.inquiry}</DetectionLabel>
                   {copy.estimate}
-                  <ArrowRight className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
               </nav>
             </details>
@@ -325,7 +325,7 @@ const Header = ({ staticNavigation = false }) => {
           >
             <DetectionLabel aria-hidden="true">{copy.inquiry}</DetectionLabel>
             {copy.estimate}
-            <ArrowRight className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
           </Link>
         </div>
       )}

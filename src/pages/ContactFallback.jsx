@@ -9,7 +9,7 @@ export default function ContactFallback() {
   const copy = contactCopy[useLocale()];
   return (
     <ContactContent>
-      <div className="detection-panel min-w-0 bg-gradient-to-b from-[rgba(139,92,246,0.035)] to-transparent bg-[length:100%_22%] bg-no-repeat p-7 px-[26px] pb-[26px]">
+      <div className="detection-panel min-w-0 bg-linear-to-b/srgb from-[rgba(139,92,246,0.035)] to-transparent bg-[length:100%_22%] bg-no-repeat p-7 px-[26px] pb-[26px]">
         <DetectionLabel aria-hidden="true">{copy.requestLabel}</DetectionLabel>
         <h2 className="text-[1.15rem] font-bold uppercase tracking-[-0.01em] mb-[18px]">
           {copy.fallbackTitle}

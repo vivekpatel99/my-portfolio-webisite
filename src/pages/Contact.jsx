@@ -233,7 +233,7 @@ const Contact = () => {
               onSubmit={handleSubmit}
               noValidate
               {...SENSITIVE_TELEMETRY_REGION_PROPS}
-              className="form-panel detection-panel min-w-0 bg-gradient-to-b from-[rgba(139,92,246,0.035)] to-transparent bg-[length:100%_22%] bg-no-repeat p-7 px-[26px] pb-[26px]"
+              className="form-panel detection-panel min-w-0 bg-linear-to-b/srgb from-[rgba(139,92,246,0.035)] to-transparent bg-[length:100%_22%] bg-no-repeat p-7 px-[26px] pb-[26px]"
             >
               <DetectionLabel aria-hidden="true">{copy.requestLabel}</DetectionLabel>
               <div className="pointer-events-none absolute h-0 w-0 overflow-hidden" aria-hidden="true">
@@ -345,9 +345,9 @@ const Contact = () => {
                   aria-labelledby="contact-receipt-title"
                   aria-describedby="contact-receipt-body"
                   tabIndex={-1}
-                  className="mt-6 flex gap-3 border border-[rgba(139,92,246,0.42)] bg-[rgba(139,92,246,0.08)] p-4 text-left outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6]"
+                  className="mt-6 flex gap-3 border border-[rgba(139,92,246,0.42)] bg-[rgba(139,92,246,0.08)] p-4 text-left outline-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8B5CF6]"
                 >
-                  <CircleCheck aria-hidden="true" className="mt-0.5 h-5 w-5 flex-shrink-0 text-[#8B5CF6]" />
+                  <CircleCheck aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-[#8B5CF6]" />
                   <div>
                     <p id="contact-receipt-title" className="text-sm font-semibold text-white">{copy.receiptTitle}</p>
                     <p id="contact-receipt-body" className="mt-1 text-sm text-[#9ca3af]">{copy.receiptBody}</p>

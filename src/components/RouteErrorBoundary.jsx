@@ -37,7 +37,7 @@ const RouteErrorFallback = ({ onRetry }) => {
         <h1
           id="route-error-heading"
           ref={headingRef}
-          className="text-4xl md:text-6xl font-bold mb-6 focus:outline-none"
+          className="text-4xl md:text-6xl font-bold mb-6 focus:outline-hidden"
         >
           {copy.routeError}
         </h1>

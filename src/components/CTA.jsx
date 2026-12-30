@@ -35,7 +35,7 @@ const CTA = () => {
             <span className="action-label">
               {requestEstimate}
             </span>
-            <ArrowRight className="w-5 h-5 flex-shrink-0" aria-hidden="true" />
+            <ArrowRight className="w-5 h-5 shrink-0" aria-hidden="true" />
           </Link>
 
           <Link

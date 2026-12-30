@@ -67,7 +67,7 @@ const CaseStudyCard = ({
       {
         to: caseStudyArticleHref(project.slug, { fromCollection, locale }),
         state: fromCollection ? { fromCollection: true } : undefined,
-        className: 'case-study-card-link block focus:outline-none',
+        className: 'case-study-card-link block focus:outline-hidden',
         'aria-label': german ? `${title} (Fallstudie auf Englisch)` : `Read case study: ${title}`,
         hrefLang: german ? 'en' : undefined,
       },
@@ -81,7 +81,7 @@ const CaseStudyCard = ({
           loading: priorityImage ? 'eager' : 'lazy',
           fetchPriority: priorityImage ? 'high' : undefined,
         }) : null,
-        React.createElement('div', { className: 'scrim absolute inset-0 bg-gradient-to-b from-transparent via-[rgba(12,13,13,0.35)] to-[rgba(12,13,13,0.92)] z-[1]', 'aria-hidden': true }),
+        React.createElement('div', { className: 'scrim absolute inset-0 bg-linear-to-b/srgb from-transparent via-[rgba(12,13,13,0.35)] to-[rgba(12,13,13,0.92)] z-[1]', 'aria-hidden': true }),
         React.createElement(
           'div',
           { className: 'media-meta absolute left-4 right-14 bottom-4 z-[2]' },

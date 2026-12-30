@@ -26,7 +26,7 @@ The detailed form reference remains in [Form field style](docs/design-system.md)
 
 ### CO-01. Palette roles
 
-The following values are existing references, not a new palette. They come from `src/index.css`, `tailwind.config.js`, `src/pages/Contact.css`, and the current layout components.
+The following values are existing references, not a new palette. They come from `src/index.css`, `src/pages/Contact.css`, and the current layout components.
 
 | Role | Existing reference | Use |
 | --- | --- | --- |

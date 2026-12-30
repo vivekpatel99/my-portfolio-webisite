@@ -11,7 +11,7 @@ export default function RelatedWork({ slugs, className = '', locale = 'en' }) {
   if (!stories.length) return null;
   return React.createElement('section', {
     'aria-label': heading,
-    className: `mt-10 border-t border-white/10 pt-6 ${className}`,
+    className: `mt-10 border-t border-divider pt-6 ${className}`,
   },
   React.createElement('h2', { className: 'mb-4 text-xl font-medium text-white' }, heading),
   React.createElement('ul', { className: 'space-y-5' }, stories.map((story) => {

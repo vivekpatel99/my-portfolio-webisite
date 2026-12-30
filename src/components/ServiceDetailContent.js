@@ -14,7 +14,7 @@ export const SERVICES_SECTION_HREF = '/#services';
 
 const scopeList = (heading, items, index) => React.createElement(
   'section',
-  { className: 'min-w-0 px-6 py-7 sm:px-8 sm:py-9' },
+  { className: 'min-w-0 px-6 py-7 sm:px-8 sm:py-9 border-divider not-first:border-t md:not-first:border-t-0 md:not-first:border-l' },
   React.createElement(
     'div',
     { className: 'mb-6 flex items-center gap-3' },
@@ -23,10 +23,10 @@ const scopeList = (heading, items, index) => React.createElement(
   ),
   React.createElement(
     'ul',
-    { className: 'border-t border-white/10' },
+    { className: 'border-t border-divider' },
     items.map((item) => React.createElement(
       'li',
-      { key: item, className: 'flex gap-4 [overflow-wrap:anywhere] hyphens-auto border-b border-white/10 py-3.5 text-sm leading-relaxed text-[#c5c6cd] sm:text-base' },
+      { key: item, className: 'flex gap-4 [overflow-wrap:anywhere] hyphens-auto border-b border-divider py-3.5 text-sm leading-relaxed text-[#c5c6cd] sm:text-base/6' },
       React.createElement('span', { 'aria-hidden': true, className: 'mt-[0.6em] h-1.5 w-1.5 shrink-0 bg-[#8B5CF6]' }),
       item,
     )),
@@ -69,7 +69,7 @@ const ServiceDetailContent = ({ service, backRef, locale = 'en' }) => {
           ),
           React.createElement('h1', { className: 'max-w-[760px] [overflow-wrap:anywhere] hyphens-auto text-[clamp(2.25rem,5.4vw,4.25rem)] font-bold uppercase leading-[1.06] tracking-[-0.035em]' }, copy.title),
           React.createElement('div', { 'aria-hidden': true, className: 'my-8 h-px w-20 bg-[#8B5CF6]' }),
-          React.createElement('p', { className: 'max-w-[640px] text-base leading-[1.75] text-[#b6b8c2] sm:text-lg' }, copy.summary),
+          React.createElement('p', { className: 'max-w-[640px] text-base leading-[1.75] text-[#b6b8c2] sm:text-lg/7' }, copy.summary),
         ),
         React.createElement(
           'aside',
@@ -77,10 +77,10 @@ const ServiceDetailContent = ({ service, backRef, locale = 'en' }) => {
           React.createElement(DetectionLabel, { 'aria-hidden': true }, german ? engagementLabel : 'ENGAGEMENT DETAILS'),
           React.createElement(
             'dl',
-            { className: 'mb-8 border-y border-white/10' },
+            { className: 'mb-8 border-y border-divider' },
             React.createElement(
               'div',
-              { className: 'grid grid-cols-[72px_1fr] gap-4 border-b border-white/10 py-4 sm:grid-cols-[90px_1fr]' },
+              { className: 'grid grid-cols-[72px_1fr] gap-4 border-b border-divider py-4 sm:grid-cols-[90px_1fr]' },
               React.createElement('dt', { className: 'font-mono text-[11px] uppercase tracking-[0.12em] text-[#8f919e]' }, german ? 'Satz' : 'Rate'),
               React.createElement('dd', { className: 'text-sm font-semibold text-white sm:text-base' }, localizedHourlyFrom(locale)),
             ),
@@ -109,7 +109,7 @@ const ServiceDetailContent = ({ service, backRef, locale = 'en' }) => {
         'div',
         { className: 'detection-panel mt-16 bg-[#101014]/70 md:mt-20' },
         React.createElement(DetectionLabel, { 'aria-hidden': true }, german ? 'LEISTUNGSUMFANG' : 'PROJECT SCOPE'),
-        React.createElement('div', { className: 'grid divide-y divide-white/10 md:grid-cols-2 md:divide-x md:divide-y-0' },
+        React.createElement('div', { className: 'grid md:grid-cols-2' },
           scopeList(german ? 'Enthalten' : 'In scope', copy.inScope, '01'),
           scopeList(german ? 'Nicht enthalten' : 'Out of scope', copy.outOfScope, '02'),
         ),

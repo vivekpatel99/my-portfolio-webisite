@@ -146,21 +146,21 @@ const CookieConsentBanner = ({ onConsent, show, onHide, onReservedBottomChange }
           style={{ marginBottom: 0, top: 'var(--site-header-height)' }}
         >
           <div className="max-w-[1400px] mx-auto px-4 py-3 sm:px-6 sm:py-4 flex items-center gap-3 sm:gap-6">
-            <div className="hidden sm:flex items-center flex-shrink-0">
+            <div className="hidden sm:flex items-center shrink-0">
               <Cookie className="w-5 h-5 text-accent-purple" />
             </div>
-            <div className="flex-grow min-w-0">
+            <div className="grow min-w-0">
               <h2 id="cookie-consent-title" className="text-xs sm:text-sm font-bold text-white mb-1 sm:mb-1.5">{copy.heading}</h2>
               <p className="text-[11px] sm:text-xs text-gray-300 leading-tight hidden sm:block">
                 {copy.description}
               </p>
             </div>
             
-            <Collapsible className="flex-shrink-0" open={settingsOpen} onOpenChange={setSettingsOpen}>
+            <Collapsible className="shrink-0" open={settingsOpen} onOpenChange={setSettingsOpen}>
               <div className="flex flex-row gap-1.5 sm:gap-2">
                 <Button
                   onClick={handleAcceptAll}
-                  className="detection-utility flex-shrink-0 min-h-[44px] min-w-[44px] h-auto sm:h-auto text-[11px] sm:text-xs bg-accent-purple hover:bg-accent-purple/90 text-white px-3 sm:px-4 py-2.5 whitespace-nowrap"
+                  className="detection-utility shrink-0 min-h-[44px] min-w-[44px] h-auto sm:h-auto text-[11px] sm:text-xs bg-accent-purple hover:bg-accent-purple/90 text-white px-3 sm:px-4 py-2.5 whitespace-nowrap"
                   size="sm"
                 >
                   {copy.accept}
@@ -168,13 +168,13 @@ const CookieConsentBanner = ({ onConsent, show, onHide, onReservedBottomChange }
                 <Button
                   onClick={handleRejectAll}
                   variant="outline"
-                  className="detection-utility flex-shrink-0 min-h-[44px] min-w-[44px] h-auto sm:h-auto text-[11px] sm:text-xs border-white/30 text-white hover:bg-white/10 px-3 sm:px-4 py-2.5 whitespace-nowrap"
+                  className="detection-utility shrink-0 min-h-[44px] min-w-[44px] h-auto sm:h-auto text-[11px] sm:text-xs border-white/30 text-white hover:bg-white/10 px-3 sm:px-4 py-2.5 whitespace-nowrap"
                   size="sm"
                 >
                   {copy.reject}
                 </Button>
                 <CollapsibleTrigger asChild>
-                  <Button variant="ghost" size="sm" className="detection-utility flex-shrink-0 min-h-[44px] min-w-[44px] h-auto sm:h-auto text-[11px] sm:text-xs text-white hover:bg-white/10 px-2 sm:px-3 py-2.5 whitespace-nowrap" aria-label={copy.options}>
+                  <Button variant="ghost" size="sm" className="detection-utility shrink-0 min-h-[44px] min-w-[44px] h-auto sm:h-auto text-[11px] sm:text-xs text-white hover:bg-white/10 px-2 sm:px-3 py-2.5 whitespace-nowrap" aria-label={copy.options}>
                     <Settings className="w-3 h-3 sm:w-3.5 sm:h-3.5 sm:mr-1.5" />
                     <span className="hidden sm:inline">{copy.options}</span>
                   </Button>
@@ -202,7 +202,7 @@ const CookieConsentBanner = ({ onConsent, show, onHide, onReservedBottomChange }
               </CollapsibleContent>
             </Collapsible>
 
-            <button onClick={handleRejectAll} className="detection-utility flex-shrink-0 w-11 h-11 flex items-center justify-center text-gray-400 hover:text-white transition-colors" aria-label={copy.close}>
+            <button onClick={handleRejectAll} className="detection-utility shrink-0 w-11 h-11 flex items-center justify-center text-gray-400 hover:text-white transition-colors" aria-label={copy.close}>
               <X size={20} />
             </button>
           </div>

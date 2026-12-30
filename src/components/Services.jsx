@@ -42,7 +42,7 @@ const Services = () => {
                   {german ? 'LEISTUNG' : 'SERVICE'} · <em className="not-italic text-[#a78bfa]">{german ? 'ANGEBOT' : 'OFFER'} {String(index + 1).padStart(2, '0')}</em>
                 </DetectionLabel>
                 <div className="flex items-start gap-[14px] mb-4">
-                  <span className="flex-shrink-0 w-[14px] h-[14px] mt-[0.3em] text-[#8B5CF6]">
+                  <span className="shrink-0 w-[14px] h-[14px] mt-[0.3em] text-[#8B5CF6]">
                     <GeometricGlyph />
                   </span>
                   <h3
