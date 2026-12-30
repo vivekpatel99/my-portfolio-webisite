@@ -68,6 +68,7 @@ const CaseStudyCard = ({
         to: caseStudyArticleHref(project.slug, { fromCollection, locale }),
         state: fromCollection ? { fromCollection: true } : undefined,
         className: 'case-study-card-link block focus:outline-hidden',
+        'data-case-study-slug': project.slug,
         'aria-label': german ? `${title} (Fallstudie auf Englisch)` : `Read case study: ${title}`,
         hrefLang: german ? 'en' : undefined,
       },

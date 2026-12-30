@@ -2,14 +2,21 @@
  * @vitest-environment jsdom
  */
 import React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { StaticRouter } from 'react-router-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CASE_STUDY_BROWSING_STORAGE_KEY, clearBrowsingState } from '../lib/caseStudyBrowsing.js';
+import {
+  CASE_STUDY_BROWSING_STORAGE_KEY,
+  clearBrowsingState,
+  clearPendingCollectionReturnFocus,
+} from '../lib/caseStudyBrowsing.js';
+import CaseStudies from '../pages/CaseStudies.jsx';
+import Project from '../pages/Project.jsx';
 import CaseStudyCollection from './CaseStudyCollection.js';
+import ScrollToTop from './ScrollToTop.jsx';
 
 const stories = [
   { slug: 'newer', title: 'Newer synthetic story', summary: 'Newer summary', completedAt: '2026-08' },
@@ -27,6 +34,8 @@ describe('CaseStudyCollection', () => {
   afterEach(() => {
     cleanup();
     clearBrowsingState({ storage: window.sessionStorage });
+    clearBrowsingState({ storage: window.sessionStorage, locale: 'de' });
+    clearPendingCollectionReturnFocus();
     history.replaceState(null, '');
   });
 
@@ -396,5 +405,165 @@ describe('CaseStudyCollection', () => {
     expect(screen.queryAllByRole('article')).toHaveLength(0);
     expect(screen.getByRole('status').textContent).toBe('Showing 0 of 0 case studies');
     expect(screen.getByText('No case studies are available yet.')).toBeTruthy();
+  });
+
+  it.each([
+    {
+      label: 'EN',
+      collectionPath: '/case-studies/',
+      loadMoreName: 'Load more',
+      returnLinkName: '← View case studies',
+    },
+    {
+      label: 'DE',
+      collectionPath: '/de/case-studies/',
+      loadMoreName: 'Mehr laden',
+      returnLinkName: 'Fallstudien auf Deutsch',
+    },
+  ])('restores originating card focus across the CaseStudies key remount and ScrollToTop frame ($label)', async ({
+    collectionPath,
+    loadMoreName,
+    returnLinkName,
+  }) => {
+    const user = userEvent.setup();
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const scrollY = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(1180.5);
+    const focusSpy = vi.spyOn(HTMLElement.prototype, 'focus');
+    const frames = new Map();
+    let nextFrame = 0;
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.set(++nextFrame, callback);
+      return nextFrame;
+    });
+    const caf = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => frames.delete(id));
+    const flushFrames = () => act(() => {
+      const callbacks = [...frames.values()];
+      frames.clear();
+      callbacks.forEach((callback) => callback(0));
+    });
+
+    let navigate;
+    const Probe = () => {
+      const location = useLocation();
+      navigate = useNavigate();
+      return (
+        <>
+          <output data-testid="probe-url">{`${location.pathname}${location.search}${location.hash}`}</output>
+          <output data-testid="probe-state">{JSON.stringify(location.state)}</output>
+        </>
+      );
+    };
+
+    try {
+      render(
+        <MemoryRouter initialEntries={[collectionPath]}>
+          <ScrollToTop />
+          <main id="main-content">
+            <Routes>
+              <Route path="/case-studies" element={<CaseStudies />} />
+              <Route path="/de/case-studies" element={<CaseStudies />} />
+              <Route path="/project/:projectId" element={<Project />} />
+              <Route path="/contact" element={<div>Contact</div>} />
+            </Routes>
+          </main>
+          <Probe />
+        </MemoryRouter>,
+      );
+
+      await user.click(screen.getByRole('button', { name: loadMoreName }));
+      expect(screen.getAllByRole('article')).toHaveLength(12);
+
+      const targetSlug = 'python-ci-workflow-automation';
+      const cardBefore = document.querySelector(`a[data-case-study-slug="${targetSlug}"]`);
+      expect(cardBefore).toBeTruthy();
+
+      await user.click(cardBefore);
+      flushFrames();
+      expect(screen.getByTestId('probe-url').textContent).toMatch(new RegExp(`^/project/${targetSlug}/`));
+
+      scrollTo.mockClear();
+      focusSpy.mockClear();
+
+      await user.click(screen.getByRole('link', { name: returnLinkName }));
+      expect(screen.getByTestId('probe-url').textContent).toBe(collectionPath);
+      expect(screen.getByTestId('probe-state').textContent).toBe('null');
+      expect(screen.getAllByRole('article')).toHaveLength(12);
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith({ top: 1180.5, left: 0, behavior: 'instant' });
+
+      const returnedCard = document.querySelector(`a[data-case-study-slug="${targetSlug}"]`);
+      expect(returnedCard).toBeTruthy();
+      expect(document.activeElement).toBe(returnedCard);
+      expect(returnedCard.hasAttribute('data-collection-return-focus')).toBe(true);
+      expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+
+      // ScrollToTop's animation frame must preserve the restored card focus.
+      flushFrames();
+      expect(document.activeElement).toBe(returnedCard);
+
+      // Blur removes the one-shot return-focus marker.
+      act(() => returnedCard.blur());
+      expect(returnedCard.hasAttribute('data-collection-return-focus')).toBe(false);
+
+      // Navigating away and pressing Back must not re-focus the originating card.
+      act(() => navigate('/contact'));
+      flushFrames();
+      act(() => navigate(-1));
+      flushFrames();
+      expect(screen.getByTestId('probe-url').textContent).toBe(collectionPath);
+      expect(screen.getByTestId('probe-state').textContent).toBe('null');
+      expect(document.activeElement).toBe(document.getElementById('main-content'));
+    } finally {
+      raf.mockRestore();
+      caf.mockRestore();
+      focusSpy.mockRestore();
+      scrollY.mockRestore();
+      scrollTo.mockRestore();
+    }
+  });
+
+  it('falls back cleanly to #main-content when returnFocusSlug is not rendered in the grid', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const frames = new Map();
+    let nextFrame = 0;
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.set(++nextFrame, callback);
+      return nextFrame;
+    });
+    const caf = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => frames.delete(id));
+    const flushFrames = () => act(() => {
+      const callbacks = [...frames.values()];
+      frames.clear();
+      callbacks.forEach((callback) => callback(0));
+    });
+
+    let navigate;
+    const NavigateProbe = () => {
+      navigate = useNavigate();
+      return null;
+    };
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/project/missing/']}>
+          <ScrollToTop />
+          <NavigateProbe />
+          <main id="main-content">
+            <Routes>
+              <Route path="/project/:projectId" element={<div>Article</div>} />
+              <Route path="/case-studies" element={<CaseStudies />} />
+            </Routes>
+          </main>
+        </MemoryRouter>,
+      );
+
+      act(() => navigate('/case-studies/?resume=1', { state: { returnFocusSlug: 'nonexistent-slug' } }));
+      flushFrames();
+      expect(document.activeElement).toBe(document.getElementById('main-content'));
+    } finally {
+      raf.mockRestore();
+      caf.mockRestore();
+      scrollTo.mockRestore();
+    }
   });
 });

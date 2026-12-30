@@ -73,15 +73,27 @@ test('a German case card opens the English article and can return to its German 
   const article = page.getByRole('link', { name: /Fallstudie auf Englisch/ }).nth(6);
   await expect(article).toHaveAccessibleName(`${collectionCaseStudies[6].germanCard.title} (Fallstudie auf Englisch)`);
   await expect(article).toHaveAttribute('hreflang', 'en');
+  await article.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const departureY = await page.evaluate(() => window.scrollY);
   await article.click();
   await expect(page).toHaveURL(/\/project\/[^/]+\//);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   const returnLink = page.getByRole('link', { name: 'Fallstudien auf Deutsch' });
   await expect(returnLink).toHaveAttribute('href', '/de/case-studies/?resume=1');
   await returnLink.click();
-  await expect(page).toHaveURL(/\/de\/case-studies\//);
+  await expect(page).toHaveURL(/\/de\/case-studies\/$/);
   await expect(page.getByRole('button', { name: 'Alle Fallstudien angezeigt' })).toHaveAttribute('aria-disabled', 'true');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await expect(page.getByRole('link', { name: /Fallstudie auf Englisch/ })).toHaveCount(collectionCaseStudies.length);
+  const returned = page.locator(`#main-content a[data-case-study-slug="${collectionCaseStudies[6].slug}"]`);
+  await expect(returned).toBeInViewport();
+  await expect(returned).toBeFocused();
+  await expect.poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - departureY)).toBeLessThanOrEqual(100);
+  await page.keyboard.press('Tab');
+  const nextCard = page.locator(`#main-content a[data-case-study-slug="${collectionCaseStudies[7].slug}"]`);
+  await expect(nextCard).toBeFocused();
+  await expect(page.getByRole('link', { name: /Fallstudie auf Englisch/ })).toHaveCount(collectionCaseStudies.length);
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(departureY - 100);
 });
 
 test('German collection labels and long service terms fit at 320px', async ({ page }) => {

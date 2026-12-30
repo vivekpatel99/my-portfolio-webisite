@@ -3,6 +3,7 @@
  */
 import React from 'react';
 import { render, screen, cleanup } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
@@ -79,11 +80,23 @@ const LocationSearch = () => {
   return <pre>{location.search || '(empty)'}</pre>;
 };
 
+const DestinationProbe = () => {
+  const location = useLocation();
+  return (
+    <div>
+      <output data-testid="dest-url">{`${location.pathname}${location.search}${location.hash}`}</output>
+      <output data-testid="dest-state">{JSON.stringify(location.state)}</output>
+    </div>
+  );
+};
+
 const renderProject = (entry) =>
   render(
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path="/project/:projectId" element={<><Project /><LocationSearch /></>} />
+        <Route path="/case-studies" element={<DestinationProbe />} />
+        <Route path="/de/case-studies" element={<DestinationProbe />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -181,5 +194,55 @@ describe('Project collection return link', () => {
     expect(screen.getByRole('link', { name: '← View case studies' }).getAttribute('href')).toBe('/case-studies/?resume=1');
     await waitFor(() => expect(screen.getByText('(empty)')).toBeTruthy());
     expect(screen.getByRole('link', { name: '← View case studies' }).getAttribute('href')).toBe('/case-studies/?resume=1');
+  });
+
+  it('passes returnFocusSlug only on the EN return link for EN collection origin', async () => {
+    const user = userEvent.setup();
+    renderProject({ pathname: `/project/${project.slug}/`, state: { fromCollection: true } });
+    await user.click(screen.getByRole('link', { name: '← View case studies' }));
+    expect(screen.getByTestId('dest-url').textContent).toBe('/case-studies/?resume=1');
+    expect(JSON.parse(screen.getByTestId('dest-state').textContent)).toEqual({ returnFocusSlug: project.slug });
+
+    cleanup();
+    renderProject({ pathname: `/project/${project.slug}/`, state: { fromCollection: true } });
+    await user.click(screen.getByRole('link', { name: 'Fallstudien auf Deutsch' }));
+    expect(screen.getByTestId('dest-url').textContent).toBe('/de/case-studies/');
+    expect(screen.getByTestId('dest-state').textContent).toBe('null');
+  });
+
+  it('passes returnFocusSlug only on the DE return link for DE collection origin', async () => {
+    const user = userEvent.setup();
+    renderProject(`/project/${project.slug}/?from=collection&lang=de`);
+    await waitFor(() => expect(screen.getByText('?lang=de')).toBeTruthy());
+    await user.click(screen.getByRole('link', { name: 'Fallstudien auf Deutsch' }));
+    expect(screen.getByTestId('dest-url').textContent).toBe('/de/case-studies/?resume=1');
+    expect(JSON.parse(screen.getByTestId('dest-state').textContent)).toEqual({ returnFocusSlug: project.slug });
+
+    cleanup();
+    renderProject(`/project/${project.slug}/?from=collection&lang=de`);
+    await waitFor(() => expect(screen.getByText('?lang=de')).toBeTruthy());
+    await user.click(screen.getByRole('link', { name: '← View case studies' }));
+    expect(screen.getByTestId('dest-url').textContent).toBe('/case-studies/');
+    expect(screen.getByTestId('dest-state').textContent).toBe('null');
+  });
+
+  it('omits returnFocusSlug for direct visits and ongoing prototypes', async () => {
+    const user = userEvent.setup();
+    renderProject(`/project/${project.slug}/`);
+    await user.click(screen.getByRole('link', { name: '← View case studies' }));
+    expect(screen.getByTestId('dest-url').textContent).toBe('/case-studies/');
+    expect(screen.getByTestId('dest-state').textContent).toBe('null');
+
+    cleanup();
+    renderProject({ pathname: '/project/ongoing-prototype/', state: { fromCollection: true } });
+    await user.click(screen.getByRole('link', { name: '← View case studies' }));
+    expect(screen.getByTestId('dest-url').textContent).toBe('/case-studies/#in-progress');
+    expect(screen.getByTestId('dest-state').textContent).toBe('null');
+
+    cleanup();
+    renderProject({ pathname: '/project/ongoing-prototype/', search: '?lang=de', state: { fromCollection: true } });
+    await user.click(screen.getByRole('link', { name: 'Fallstudien auf Deutsch' }));
+    expect(screen.getByTestId('dest-url').textContent).toBe('/de/case-studies/?resume=1');
+    expect(screen.getByTestId('dest-state').textContent).toBe('null');
   });
 });

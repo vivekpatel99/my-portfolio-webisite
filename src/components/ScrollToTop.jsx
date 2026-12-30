@@ -1,16 +1,19 @@
 import React, { useEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
+import { clearPendingCollectionReturnFocus } from '@/lib/caseStudyBrowsing';
 import { findTranslatedRoute } from '@/lib/localizedRoutes';
 import { focusNavigationTarget } from '@/lib/focusTarget';
 import { prefersReducedMotion } from '@/lib/useReducedMotionPreference';
 
 const ScrollToTop = () => {
-  const { pathname, hash, key } = useLocation();
+  const { pathname, search, hash, key } = useLocation();
   const navigationType = useNavigationType();
   const route = findTranslatedRoute(pathname)?.en;
   const isInitialRenderRef = useRef(true);
 
   useEffect(() => {
+    if (route !== '/case-studies') clearPendingCollectionReturnFocus();
+
     // Leave focus at the document start on first load without a hash.
     const shouldFocusMain = !isInitialRenderRef.current;
     isInitialRenderRef.current = false;
@@ -23,13 +26,18 @@ const ScrollToTop = () => {
         if (route === '/contact'
           && main?.contains(document.activeElement)
           && document.activeElement?.hasAttribute('data-contact-outcome-focus')) return;
+        if (route === '/case-studies'
+          && main?.contains(document.activeElement)
+          && document.activeElement?.hasAttribute('data-collection-return-focus')) return;
         if (!main?.querySelector('[data-route-error]')) focusNavigationTarget(main);
       });
       return () => window.cancelAnimationFrame(frameId);
     };
 
     if (!hash && route === '/case-studies') {
-      if (navigationType === 'PUSH') window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      if (navigationType === 'PUSH' && new URLSearchParams(search).get('resume') !== '1') {
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      }
       return focusMainAfterNavigation();
     }
     if (hash) {
@@ -62,7 +70,7 @@ const ScrollToTop = () => {
 
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     return focusMainAfterNavigation();
-  }, [route, hash, key, navigationType]);
+  }, [route, search, hash, key, navigationType]);
 
   return null;
 };

@@ -11,7 +11,12 @@ import CaseStudyArticle from './CaseStudyArticle.js';
 const story = { slug: 'synthetic-story', title: 'Synthetic story', summary: 'Synthetic summary', sections: [] };
 const Location = () => {
   const location = useLocation();
-  return <output data-testid="location">{location.pathname}{location.search}{location.hash}</output>;
+  return (
+    <>
+      <output data-testid="location">{location.pathname}{location.search}{location.hash}</output>
+      <output data-testid="location-state">{JSON.stringify(location.state)}</output>
+    </>
+  );
 };
 
 afterEach(cleanup);
@@ -46,11 +51,41 @@ describe('case study internal navigation', () => {
   });
 
   it('keeps standalone article rendering usable without a router', () => {
-    const markup = renderToStaticMarkup(<CaseStudyArticle story={story} />);
+    const markup = renderToStaticMarkup(
+      <CaseStudyArticle
+        story={story}
+        backState={{ returnFocusSlug: story.slug }}
+        germanCollectionState={{ returnFocusSlug: story.slug }}
+      />,
+    );
     for (const href of ['/#portfolio', '/de/case-studies/', '/', '/contact/']) expect(markup).toContain(`href="${href}"`);
     expect(markup).toContain('lang="de" hrefLang="de">Fallstudien auf Deutsch</a>');
     expect(markup).toContain('Discuss a similar project');
     expect(markup).not.toContain('In progress');
+    expect(markup).not.toContain('state=');
+  });
+
+  it('forwards optional return state to collection links inside a router', () => {
+    render(
+      <MemoryRouter initialEntries={['/project/synthetic-story/']}>
+        <CaseStudyArticle
+          story={story}
+          backHref="/case-studies/?resume=1"
+          backState={{ returnFocusSlug: 'synthetic-story' }}
+          germanCollectionHref="/de/case-studies/?resume=1"
+          germanCollectionState={{ returnFocusSlug: 'synthetic-story-de' }}
+        />
+        <Location />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('link', { name: '← View case studies', exact: true }));
+    expect(screen.getByTestId('location').textContent).toBe('/case-studies/?resume=1');
+    expect(JSON.parse(screen.getByTestId('location-state').textContent)).toEqual({ returnFocusSlug: 'synthetic-story' });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Fallstudien auf Deutsch', exact: true }));
+    expect(screen.getByTestId('location').textContent).toBe('/de/case-studies/?resume=1');
+    expect(JSON.parse(screen.getByTestId('location-state').textContent)).toEqual({ returnFocusSlug: 'synthetic-story-de' });
   });
 
   it('shows In progress for an ongoing story and hides any completion time', () => {
