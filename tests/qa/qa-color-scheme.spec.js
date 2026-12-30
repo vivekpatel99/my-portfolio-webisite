@@ -58,6 +58,11 @@ async function verifyContactControls({ page, browserName }, testInfo, { delayedT
   const description = page.getByLabel('Project Description *');
   await expect(budget).toBeVisible();
   await expect(description).toBeVisible();
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('[data-page-entrance]')].every((el) => {
+    const style = getComputedStyle(el);
+    const matrix = style.transform === 'none' ? null : new DOMMatrixReadOnly(style.transform);
+    return Number(style.opacity) === 1 && (!matrix || Math.abs(matrix.m42) < 0.1);
+  }))).toBe(true);
   if (delayedTransition) {
     await page.addStyleTag({ content: '.contact-detection-frame { transition-delay: 400ms; }' });
   }
@@ -142,6 +147,8 @@ async function verifyContactControls({ page, browserName }, testInfo, { delayedT
   await page.keyboard.press(tab);
   await expect(budget).toBeFocused();
   await verifyState('select-focused', { focusId: 'budget' });
+  await budget.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await expect(budget).toBeFocused();
   await budget.press('Space');
   await expect(page.getByRole('listbox')).toBeVisible();
   await page.keyboard.press('ArrowDown');
