@@ -5,6 +5,8 @@
 
 /* The hero stacks through 359px, inclusive. */
 @custom-variant narrow (@media (max-width: 359px));
+/* Keep Tailwind 3 &:hover parity for link/button utilities; card hover fills keep explicit @media (hover: hover) in DetectionFrame.css and Testimonials.css. */
+@custom-variant hover (&:hover);
 
 @theme inline {
   --color-border: hsl(var(--border));
