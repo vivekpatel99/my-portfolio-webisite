@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 import React from 'react';
+import { clickAllowsNavigation } from '@/test/clickAllowsNavigation';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom';
@@ -227,7 +228,7 @@ describe('Header', () => {
       screen.getAllByRole('link', { name: 'Vivek Patel home' })[0],
     ];
     links.forEach((link) => {
-      expect(fireEvent.click(link, modifiers)).toBe(true);
+      expect(clickAllowsNavigation(link, modifiers)).toBe(true);
     });
     expect(screen.getByTestId('location').textContent).toBe('/contact/');
   });
@@ -260,12 +261,12 @@ describe('Header', () => {
     ));
     const desktopLink = screen.getByRole('link', { name: 'Request Estimate', exact: true });
     expect(desktopLink.getAttribute('href')).toBe('/contact/');
-    expect(fireEvent.click(desktopLink, modifiers)).toBe(true);
+    expect(clickAllowsNavigation(desktopLink, modifiers)).toBe(true);
     expect(screen.getByTestId('location').textContent).toBe('/');
     fireEvent.click(menuToggle());
     const drawerLink = within(screen.getByRole('dialog')).getByRole('link', { name: 'Request a Project Estimate' });
     expect(drawerLink.getAttribute('href')).toBe('/contact/');
-    expect(fireEvent.click(drawerLink, modifiers)).toBe(true);
+    expect(clickAllowsNavigation(drawerLink, modifiers)).toBe(true);
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(screen.getByTestId('location').textContent).toBe('/');
     expect(document.getElementById('main-content').hasAttribute('inert')).toBe(true);
@@ -287,7 +288,7 @@ describe('Header', () => {
 
     fireEvent.click(menuToggle());
     const drawerLogo = within(screen.getByRole('dialog')).getByRole('link', { name: 'Vivek Patel home' });
-    expect(fireEvent.click(drawerLogo, { ctrlKey: true })).toBe(true);
+    expect(clickAllowsNavigation(drawerLogo, { ctrlKey: true })).toBe(true);
     expect(screen.getByRole('dialog')).toBeTruthy();
     fireEvent.click(drawerLogo);
     expect(navigation()).toMatch(/^PUSH /);

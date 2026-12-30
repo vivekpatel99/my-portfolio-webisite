@@ -4,12 +4,22 @@ import { defineConfig } from 'vite';
 import caseStudyPublicationPlugin from './plugins/vite-plugin-case-study-publication.js';
 import pricingHtmlPlugin from './plugins/vite-plugin-pricing-html.js';
 
+const publication = caseStudyPublicationPlugin();
+
 export default defineConfig({
 	plugins: [
 		pricingHtmlPlugin(),
-		caseStudyPublicationPlugin(),
+		publication,
 		react(),
 	],
+	optimizeDeps: {
+		// Avoid a dev-server reload when consent first enables lazy telemetry.
+		include: ['@sentry/react'],
+		// Rolldown's separate dependency scan must also see only public stories.
+		rolldownOptions: {
+			plugins: [{ name: publication.name, load: publication.load }],
+		},
+	},
 	server: {
 		host: '127.0.0.1',
 		cors: {
@@ -23,8 +33,8 @@ export default defineConfig({
 	resolve: {
 		extensions: ['.jsx', '.js', '.tsx', '.ts', '.json', ],
 		alias: {
-			'@': path.resolve(__dirname, './src'),
-			'@convex': path.resolve(__dirname, './convex/_generated'),
+			'@': path.resolve(import.meta.dirname, './src'),
+			'@convex': path.resolve(import.meta.dirname, './convex/_generated'),
 		},
 	},
 	build: {

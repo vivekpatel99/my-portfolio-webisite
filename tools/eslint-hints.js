@@ -2,8 +2,22 @@
 export const hints = {
   'no-undef': 'Declare it, import it, or add it to the globals block for that file (browser, node, or chrome).',
 
+  'react-hooks/config': 'Check the React Compiler option name and value against the installed compiler version.',
+  'react-hooks/error-boundaries': 'Wrap the child in an error boundary to catch rendering failures.',
   'react-hooks/exhaustive-deps': 'Add the missing dependency, or copy a ref into a variable inside the effect and use that variable in the cleanup.',
+  'react-hooks/gating': 'Set the compiler gating source and importSpecifier to the module and export of the feature flag function.',
+  'react-hooks/globals': 'Move the write to an event handler or an effect with appropriate cleanup.',
+  'react-hooks/immutability': 'Create a new object or array and pass it to the state setter or the next function.',
+  'react-hooks/incompatible-library': 'Use a subscription hook that returns a reactive snapshot, or isolate the incompatible API in a separate component.',
+  'react-hooks/preserve-manual-memoization': 'Include all reactive inputs in the dependency list and keep their identities stable.',
+  'react-hooks/purity': 'Read time or randomness in an event handler or effect and store the result in state.',
+  'react-hooks/refs': 'Access the ref in an event handler or effect. Use state for values that affect rendering.',
   'react-hooks/rules-of-hooks': 'Call it from a component or custom hook, or rename the helper so it does not start with "use".',
+  'react-hooks/set-state-in-effect': 'Derive the value during render or update state from the external subscription callback.',
+  'react-hooks/set-state-in-render': 'Derive the value from props and state or move the update into an event handler.',
+  'react-hooks/static-components': 'Define the component at module scope and pass changing values as props.',
+  'react-hooks/unsupported-syntax': 'Simplify the flagged expression or move it into a standalone helper outside the component or hook.',
+  'react-hooks/use-memo': 'Return the computed value from the useMemo callback. Move side effects into an event handler or effect.',
 
   'react/display-name': 'Set displayName on the component, or use a named function.',
   'react/jsx-key': 'Pass a stable key on each item in the list.',

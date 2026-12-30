@@ -53,20 +53,18 @@ function applySeo({ locale, title, description, keywords, path, type, image, noi
   }
 }
 
-export const Seo = ({
-  title = defaultSeo.title,
-  description = defaultSeo.description,
-  keywords,
-  path = defaultSeo.path,
-  type = defaultSeo.type,
-  image = defaultSeo.image,
-  noindex = false,
-}) => {
+export const Seo = (props) => {
   const locale = useLocale();
-  const pair = findTranslatedRoute(path);
-  if (locale === 'de' && pair && !noindex) {
-    ({ title, description, keywords, path, type, image } = routeSeo[pair.de]);
-  }
+  const { noindex = false } = props;
+  const pair = findTranslatedRoute(props.path ?? defaultSeo.path);
+  const {
+    title = defaultSeo.title,
+    description = defaultSeo.description,
+    keywords,
+    path = defaultSeo.path,
+    type = defaultSeo.type,
+    image = defaultSeo.image,
+  } = locale === 'de' && pair && !noindex ? routeSeo[pair.de] : props;
 
   // Keep mount order independent of prop changes on a covered route.
   const instance = useRef(null);

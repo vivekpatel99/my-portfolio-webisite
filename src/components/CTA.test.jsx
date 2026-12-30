@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 import React from 'react';
+import { clickAllowsNavigation } from '@/test/clickAllowsNavigation';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -90,7 +91,7 @@ describe('CTA Action Field', () => {
     const LocationProbe = () => <output data-testid="location">{useLocation().pathname}</output>;
     render(<MemoryRouter><CTA /><LocationProbe /></MemoryRouter>);
     const link = screen.getByRole('link', { name: /view case studies/i });
-    expect(fireEvent.click(link, modifiers)).toBe(true);
+    expect(clickAllowsNavigation(link, modifiers)).toBe(true);
     expect(screen.getByTestId('location').textContent).toBe('/');
     expect(fireEvent.click(link)).toBe(false);
     expect(screen.getByTestId('location').textContent).toBe('/case-studies/');

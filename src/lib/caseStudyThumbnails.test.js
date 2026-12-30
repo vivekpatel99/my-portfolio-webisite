@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { build } from 'esbuild';
+import { build } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { caseStudyThumbnailRegistry as buildRegistry } from '../../publication/case-study-derivatives.js';
 import {
@@ -10,15 +10,16 @@ import {
 
 describe('case-study browser derivatives', () => {
   it('bundles browser helpers without build-only digests', async () => {
-    const result = await build({
-      entryPoints: ['src/lib/caseStudyThumbnails.js'],
-      bundle: true,
-      write: false,
-      format: 'esm',
-      minify: true,
+    const [result] = await build({
+      configFile: false,
+      logLevel: 'error',
+      build: {
+        lib: { entry: 'src/lib/caseStudyThumbnails.js', formats: ['es'] },
+        write: false,
+      },
     });
     // Full hashes in content-addressed image filenames are public URLs.
-    const withoutFilenames = result.outputFiles[0].text.replace(/\/assets\/case-studies\/[^"'\s]+/g, '');
+    const withoutFilenames = result.output[0].code.replace(/\/assets\/case-studies\/[^"'\s]+/g, '');
     expect(withoutFilenames.match(/[a-f0-9]{64}/gi) ?? []).toEqual([]);
   });
 

@@ -28,6 +28,11 @@ async function inspectActions(page) {
   await expect(page.getByRole('heading', { name: 'Loading page', exact: true })).toHaveCount(0);
   await expect(page.locator('h1')).toHaveCount(1);
   await expect(page.locator('h1')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('[data-page-entrance]')].every((el) => {
+    const style = getComputedStyle(el);
+    const matrix = style.transform === 'none' ? null : new DOMMatrixReadOnly(style.transform);
+    return Number(style.opacity) === 1 && (!matrix || Math.abs(matrix.m42) < 0.1);
+  }))).toBe(true);
   const actions = page.locator('.detection-action:visible');
   expect(await actions.count()).toBeGreaterThan(0);
   for (const action of await actions.all()) {
