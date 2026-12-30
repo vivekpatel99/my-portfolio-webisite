@@ -145,19 +145,19 @@ const CookieConsentBanner = ({ onConsent, show, onHide, onReservedBottomChange }
           className="fixed left-0 right-0 z-40 bg-[rgba(12,13,13,0.98)] backdrop-blur-lg border-b border-white/20 shadow-xl"
           style={{ marginBottom: 0, top: 'var(--site-header-height)' }}
         >
-          <div className="max-w-[1400px] mx-auto px-4 py-3 sm:px-6 sm:py-4 flex items-center gap-3 sm:gap-6">
+          <div className="max-w-[1400px] mx-auto px-4 py-1 sm:px-6 sm:py-4 flex flex-wrap sm:flex-nowrap items-center gap-x-1.5 gap-y-1 sm:gap-6">
             <div className="hidden sm:flex items-center shrink-0">
               <Cookie className="w-5 h-5 text-accent-purple" />
             </div>
-            <div className="grow min-w-0">
-              <h2 id="cookie-consent-title" className="text-xs sm:text-sm font-bold text-white mb-1 sm:mb-1.5">{copy.heading}</h2>
+            <div className="basis-full sm:basis-auto grow min-w-0">
+              <h2 id="cookie-consent-title" className="text-xs sm:text-sm font-bold text-white leading-tight sm:leading-normal sm:mb-1.5">{copy.heading}</h2>
               <p className="text-[11px] sm:text-xs text-gray-300 leading-tight hidden sm:block">
                 {copy.description}
               </p>
             </div>
             
-            <Collapsible className="shrink-0" open={settingsOpen} onOpenChange={setSettingsOpen}>
-              <div className="flex flex-row gap-1.5 sm:gap-2">
+            <Collapsible className="shrink-0 max-w-full" open={settingsOpen} onOpenChange={setSettingsOpen}>
+              <div className="flex flex-row flex-wrap sm:flex-nowrap gap-1.5 sm:gap-2">
                 <Button
                   onClick={handleAcceptAll}
                   className="detection-utility shrink-0 min-h-[44px] min-w-[44px] h-auto sm:h-auto text-[11px] sm:text-xs bg-accent-purple hover:bg-accent-purple/90 text-white px-3 sm:px-4 py-2.5 whitespace-nowrap"
@@ -202,7 +202,7 @@ const CookieConsentBanner = ({ onConsent, show, onHide, onReservedBottomChange }
               </CollapsibleContent>
             </Collapsible>
 
-            <button onClick={handleRejectAll} className="detection-utility shrink-0 w-11 h-11 flex items-center justify-center text-gray-400 hover:text-white transition-colors" aria-label={copy.close}>
+            <button onClick={handleRejectAll} className="detection-utility shrink-0 ml-auto sm:ml-0 w-11 h-11 flex items-center justify-center text-gray-400 hover:text-white transition-colors" aria-label={copy.close}>
               <X size={20} />
             </button>
           </div>

@@ -1,5 +1,5 @@
 import { COOKIE_CONSENT_KEY } from '../../src/lib/consent.js';
-import { seedConsent } from './qa-consent-banner.js';
+import { clearConsent, seedConsent, waitForConsentBannerEntrance } from './qa-consent-banner.js';
 import { test, expect } from './qa-test.js';
 
 const dialog = (page) => page.getByRole('dialog', { name: /we value your privacy/i });
@@ -218,6 +218,143 @@ for (const route of ['/', '/contact/']) {
       await attach(testInfo, 'delayed-arrival', { firstFrame, before, after });
       expect(firstFrame.bannerPresent).toBe(false);
       expect(Math.abs(after.top - before.top)).toBeLessThanOrEqual(2);
+    });
+  }
+}
+
+const narrowLocaleCases = [
+  {
+    route: '/',
+    heading: 'We value your privacy',
+    buttons: ['Accept', 'Reject', 'Options', 'Close cookie consent banner and reject optional cookies'],
+  },
+  {
+    route: '/de/',
+    heading: 'Ihre Privatsphäre ist uns wichtig',
+    buttons: ['Akzeptieren', 'Ablehnen', 'Optionen', 'Cookie-Hinweis schließen und optionale Cookies ablehnen'],
+  },
+];
+
+const rectsOverlap = (a, b) => (
+  a.left < b.right
+  && a.right > b.left
+  && a.top < b.bottom
+  && a.bottom > b.top
+);
+
+for (const localeCase of narrowLocaleCases) {
+  for (const motion of ['no-preference', 'reduce']) {
+    test(`narrow consent banner layout ${localeCase.route} ${motion}`, async ({ page }, testInfo) => {
+      await clearConsent(page);
+      await page.emulateMedia({ reducedMotion: motion });
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page.goto(localeCase.route);
+
+      const localizedDialog = page.getByRole('dialog', { name: localeCase.heading });
+      await localizedDialog.waitFor();
+      await waitForConsentBannerEntrance(localizedDialog);
+      await settle(page);
+
+      const measurements = [];
+      for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }]) {
+        if (viewport.width !== 320) {
+          await page.setViewportSize(viewport);
+          await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          await settle(page);
+        }
+
+        const buttonRects = [];
+        for (const name of localeCase.buttons) {
+          const button = localizedDialog.getByRole('button', { name, exact: true });
+          await expect(button).toBeVisible();
+          const rect = await button.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+          });
+          buttonRects.push({ name, ...rect });
+        }
+
+        const geometry = await page.evaluate(() => {
+          const bannerEl = document.querySelector('[role="dialog"][aria-labelledby="cookie-consent-title"]');
+          const headingEl = document.getElementById('cookie-consent-title');
+          const bRect = bannerEl.getBoundingClientRect();
+          const hRect = headingEl.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(headingEl);
+          const textRects = Array.from(range.getClientRects())
+            .filter((r) => r.width > 0 && r.height > 0)
+            .map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }));
+          const rangeRect = range.getBoundingClientRect();
+          return {
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+            banner: { left: bRect.left, right: bRect.right, top: bRect.top, bottom: bRect.bottom, width: bRect.width, height: bRect.height },
+            heading: {
+              text: headingEl.textContent,
+              left: hRect.left,
+              right: hRect.right,
+              top: hRect.top,
+              bottom: hRect.bottom,
+              width: hRect.width,
+              height: hRect.height,
+              clientWidth: headingEl.clientWidth,
+              scrollWidth: headingEl.scrollWidth,
+            },
+            rangeRect: {
+              left: rangeRect.left,
+              right: rangeRect.right,
+              top: rangeRect.top,
+              bottom: rangeRect.bottom,
+              width: rangeRect.width,
+              height: rangeRect.height,
+            },
+            textRects,
+          };
+        });
+
+        const snapshot = { viewport, ...geometry, buttons: buttonRects };
+        measurements.push(snapshot);
+        const context = JSON.stringify(snapshot);
+
+        expect(geometry.heading.text, context).toBe(localeCase.heading);
+        expect(geometry.heading.width, context).toBeGreaterThan(0);
+        expect(geometry.textRects.length, context).toBeGreaterThan(0);
+        expect(geometry.heading.width, context).toBeGreaterThanOrEqual(geometry.rangeRect.width - 1);
+        expect(geometry.heading.scrollWidth, context).toBeLessThanOrEqual(geometry.heading.clientWidth + 1);
+        expect(geometry.scrollWidth, context).toBeLessThanOrEqual(geometry.innerWidth);
+
+        for (const textRect of geometry.textRects) {
+          expect(textRect.left, context).toBeGreaterThanOrEqual(geometry.heading.left - 1);
+          expect(textRect.right, context).toBeLessThanOrEqual(geometry.heading.right + 1);
+          for (const btn of buttonRects) {
+            expect(rectsOverlap(textRect, btn), `heading text overlaps ${btn.name}: ${context}`).toBe(false);
+          }
+        }
+
+        for (let i = 0; i < buttonRects.length; i++) {
+          const btn = buttonRects[i];
+          expect(btn.width, `${btn.name} width: ${context}`).toBeGreaterThanOrEqual(44);
+          expect(btn.height, `${btn.name} height: ${context}`).toBeGreaterThanOrEqual(44);
+          expect(btn.left, `${btn.name} inside banner left: ${context}`).toBeGreaterThanOrEqual(geometry.banner.left - 1);
+          expect(btn.right, `${btn.name} inside banner right: ${context}`).toBeLessThanOrEqual(geometry.banner.right + 1);
+          expect(btn.top, `${btn.name} inside banner top: ${context}`).toBeGreaterThanOrEqual(geometry.banner.top - 1);
+          expect(btn.bottom, `${btn.name} inside banner bottom: ${context}`).toBeLessThanOrEqual(geometry.banner.bottom + 1);
+          expect(btn.left, `${btn.name} inside viewport left: ${context}`).toBeGreaterThanOrEqual(0);
+          expect(btn.right, `${btn.name} inside viewport right: ${context}`).toBeLessThanOrEqual(geometry.innerWidth + 0.5);
+          for (let j = i + 1; j < buttonRects.length; j++) {
+            expect(
+              rectsOverlap(btn, buttonRects[j]),
+              `${btn.name} overlaps ${buttonRects[j].name}: ${context}`,
+            ).toBe(false);
+          }
+        }
+
+        for (let i = 1; i < buttonRects.length; i++) {
+          expect(buttonRects[i].left, `visual left-to-right order: ${context}`).toBeGreaterThan(buttonRects[i - 1].left);
+        }
+      }
+
+      await attach(testInfo, 'narrow-consent-layout', measurements);
     });
   }
 }
