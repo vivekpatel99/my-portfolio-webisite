@@ -126,10 +126,6 @@ vi.mock("@/lib/sentryTelemetry", () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock("react-helmet", () => ({
-  Helmet: ({ children }) => <>{children}</>,
-}));
-
 describe("Contact form", () => {
   beforeEach(() => {
     cleanup();

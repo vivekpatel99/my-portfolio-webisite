@@ -57,10 +57,6 @@ vi.mock('@/components/ui/use-toast', () => ({
   toast: vi.fn(),
 }));
 
-vi.mock('react-helmet', () => ({
-  Helmet: ({ children }) => <>{children}</>,
-}));
-
 vi.mock('@/components/SectionAnimator', () => ({
   default: ({ children }) => <div>{children}</div>,
 }));

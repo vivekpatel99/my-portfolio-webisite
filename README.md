@@ -1,6 +1,6 @@
 # Vivek Patel Portfolio
 
-This is the source for [www.vivekapatel.com](https://www.vivekapatel.com): a React 18 + Vite portfolio site with a Convex-backed contact form. The frontend is a section-based portfolio and project/case-study experience; the backend currently stores anonymous contact leads and sends email notifications through Resend.
+This is the source for [www.vivekapatel.com](https://www.vivekapatel.com): a React 19 + Vite portfolio site with a Convex-backed contact form. The frontend is a section-based portfolio and project/case-study experience; the backend currently stores anonymous contact leads and sends email notifications through Resend.
 
 The repository is also wired for Hostinger Horizons, so some Vite plugins and browser `postMessage` handlers are platform integration code rather than ordinary app code. Treat those pieces carefully.
 
@@ -90,7 +90,7 @@ Important frontend files:
 | `src/pages/Project.jsx` | Case-study route lookup, SEO, article rendering, and missing-project handling. |
 | `src/config/links.js` | Social and contact links, logo paths, and profile image URLs. |
 | `src/lib/seoConfig.js` | Site URL, default SEO, route-specific SEO config. |
-| `src/lib/seo.js` | React Helmet SEO component. |
+| `src/lib/seo.js` | Route metadata and document language management. |
 | `src/lib/consent.js` | Cookie consent persistence helpers. |
 | `src/lib/sentryTelemetry.js` | Production-only Sentry init and capture helpers. |
 | `src/lib/convexClient.js` | Convex URL validation and client creation. |

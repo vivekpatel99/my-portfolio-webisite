@@ -46,7 +46,11 @@ for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ reducedMotion: motion });
       await page.goto('/');
-      await page.locator('main p').first().waitFor();
+      await page.waitForFunction(() => Boolean(
+        document.querySelector('[data-testid="cookie-consent-spacer"]')
+        && document.querySelector('main p'),
+      ));
+      await page.evaluate(() => new Promise((resolve) => window.setTimeout(resolve, 50)));
       const states = [];
       for (const depth of [100, 50, 0]) {
         await page.evaluate(() => window.dispatchEvent(new Event('manage-cookies')));

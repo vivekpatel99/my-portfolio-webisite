@@ -1322,6 +1322,7 @@ test('primary CTAs keep readable text and shared corners at rest, hover, and foc
   );
 
   await page.goto(`/services/${serviceOffers[0].id}/`);
+  await expect(page.locator('[data-route-loading]')).toHaveCount(0);
   await expect(page.locator('header').getByRole('link', { name: 'Vivek Patel home' })).toBeVisible();
   await expect(page.locator('#main-content').getByRole('status', { name: 'Loading page' })).toHaveCount(0);
   await expectCornerPrimaryStates(
@@ -1331,6 +1332,7 @@ test('primary CTAs keep readable text and shared corners at rest, hover, and foc
   );
 
   await page.goto('/services/not-a-service/');
+  await expect(page.locator('[data-route-loading]')).toHaveCount(0);
   await expectRenderedContrast(
     page.locator('#main-content').getByRole('link', { name: 'Back to Home' }),
     'Unknown service 404 link',
@@ -1363,6 +1365,7 @@ test('visible text under 14px meets 4.5:1 on its rendered background', async ({ 
   const routes = ['/', '/contact/', '/case-studies/', `/services/${serviceOffers[0].id}/`, '/legal/', '/data-policy/'];
   for (const route of routes) {
     await page.goto(route);
+    await expect(page.locator('[data-route-loading]')).toHaveCount(0);
     await expect(page.locator('#main-content h1').first()).toBeVisible();
     const entrance = page.locator('[data-page-entrance]').first();
     if (await entrance.count()) {
@@ -1398,6 +1401,11 @@ test('service card and detail scope lists meet normal-text contrast', async ({ p
   await expectRenderedContrast(details, 'Service scope link');
   await details.click();
   await expect(page).toHaveURL(/\/services\/data-extraction-automation-sprint\/?$/);
+  await expect(page.locator('[data-route-loading]')).toHaveCount(0);
+  const entrance = page.locator('[data-page-entrance]').first();
+  if (await entrance.count()) {
+    await expect(entrance).toHaveCSS('opacity', '1');
+  }
   await expect(page.getByRole('heading', { name: 'In scope' })).toBeVisible();
   const items = page.locator('main li');
   await expect(items).not.toHaveCount(0);
@@ -1453,6 +1461,7 @@ test('header stays visible and content fits across route types', async ({ page }
 
   for (const route of routes) {
     await page.goto(route);
+    await expect(page.locator('[data-route-loading]')).toHaveCount(0);
     await expect(page.locator('#main-content h1').first()).toBeVisible();
     await page.locator('#main-content').evaluate((element) => {
       element.style.minHeight = '2400px';

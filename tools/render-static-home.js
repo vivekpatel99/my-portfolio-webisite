@@ -3,7 +3,6 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom';
 import { LazyMotion, domAnimation } from 'framer-motion';
-import { Helmet } from 'react-helmet';
 import { createServer } from 'vite';
 import { findTranslatedRoute, localeFromPath } from '../src/lib/localizedRoutes.js';
 import { getServiceOfferById } from '../src/data/serviceOffers.js';
@@ -58,8 +57,6 @@ export async function renderStaticPages(routes) {
     }
     return pages;
   } finally {
-    // Metadata is supplied by applySeo; release Helmet's server-side registry.
-    Helmet.renderStatic();
     await server.close();
   }
 }
