@@ -95,8 +95,8 @@ describe('parallel CI and sanitized QA artifacts', () => {
       expect(new Set(family.map((leg) => leg.shards)).size).toBe(1);
     }
     expect(legs.every((leg) => ['chromium', 'webkit'].includes(leg.browser))).toBe(true);
-    const download = stepsFor('passive-qa').find((step) => step.uses === 'actions/download-artifact@v4');
-    const upload = stepsFor('production-build').find((step) => step.uses === 'actions/upload-artifact@v4');
+    const download = stepsFor('passive-qa').find((step) => step.uses === 'actions/download-artifact@v8');
+    const upload = stepsFor('production-build').find((step) => step.uses === 'actions/upload-artifact@v7');
     expect(download.with.name).toBe('production-dist');
     expect(upload.with.name).toBe(download.with.name);
     expect(namedStep('production-build', 'Archive validated production bundle').run)
@@ -139,7 +139,7 @@ describe('parallel CI and sanitized QA artifacts', () => {
   it('checks Apache routing against the same complete production bundle and gates delivery', () => {
     const apache = workflow.jobs['apache-service-qa'];
     expect(apache.needs).toBe('production-build');
-    const download = stepsFor('apache-service-qa').find((step) => step.uses === 'actions/download-artifact@v4');
+    const download = stepsFor('apache-service-qa').find((step) => step.uses === 'actions/download-artifact@v8');
     expect(download.with.name).toBe('production-dist');
     expect(namedStep('apache-service-qa', 'Restore production bundle').run).toContain('tar -xzf');
     expect(namedStep('apache-service-qa', 'Check service routes under Apache HTTPS').run).toBe('npm run qa:apache-services');
@@ -212,7 +212,7 @@ describe('parallel CI and sanitized QA artifacts', () => {
     const expected = suites.flatMap(({ name }) => name === 'consent-layout'
       ? ['consent-layout:1/2', 'consent-layout:2/2'] : [name]);
     expect(scheduled.map(({ name, shard }) => shard ? `${name}:${shard}` : name).sort()).toEqual(expected.sort());
-    const download = job.steps.find(step => step.uses === 'actions/download-artifact@v4');
+    const download = job.steps.find(step => step.uses === 'actions/download-artifact@v8');
     expect(download.with.name).toBe('production-dist');
     expect(namedStep('regression-qa', 'Run regression QA').run)
       .toBe('node tools/run-regression-qa.js --suites "${{ matrix.suites }}"');

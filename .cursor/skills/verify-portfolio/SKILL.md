@@ -9,7 +9,7 @@ The site is the Vite preview of the production build at `http://127.0.0.1:3000`.
 
 ## Launch
 
-From the repo root, with Node 24 (`.nvmrc`):
+From the repo root, with the Node version in `.nvmrc`:
 
 ```bash
 npm ci --no-audit --no-fund
