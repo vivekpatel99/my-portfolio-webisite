@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { renderWithMotion as render } from '@/test/renderWithMotion';
 import { screen, waitFor, cleanup, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -148,5 +149,47 @@ describe('CookieConsentBanner', () => {
       analytics: false,
     });
     vi.useRealTimers();
+  });
+
+  it('stacks the heading above controls below sm and preserves German labels and DOM order', () => {
+    render(
+      <MemoryRouter initialEntries={['/de/']}>
+        <CookieConsentBanner onConsent={vi.fn()} show onHide={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Ihre Privatsphäre ist uns wichtig' });
+    const container = dialog.firstElementChild;
+    const heading = screen.getByRole('heading', { level: 2, name: 'Ihre Privatsphäre ist uns wichtig' });
+    const headingWrapper = heading.parentElement;
+
+    const accept = screen.getByRole('button', { name: 'Akzeptieren' });
+    const reject = screen.getByRole('button', { name: 'Ablehnen' });
+    const options = screen.getByRole('button', { name: 'Optionen' });
+    const close = screen.getByRole('button', {
+      name: 'Cookie-Hinweis schließen und optionale Cookies ablehnen',
+    });
+
+    expect(container.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['flex', 'flex-wrap', 'sm:flex-nowrap', 'py-1', 'sm:py-4', 'gap-x-1.5', 'gap-y-1', 'sm:gap-6']),
+    );
+    expect(headingWrapper.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['basis-full', 'sm:basis-auto', 'grow', 'min-w-0']),
+    );
+    expect(heading.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['text-xs', 'sm:text-sm', 'leading-tight', 'sm:leading-normal', 'sm:mb-1.5']),
+    );
+    expect(heading.className.split(/\s+/)).not.toContain('mb-1');
+
+    const controlsRow = accept.parentElement;
+    expect(controlsRow.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['flex', 'flex-row', 'flex-wrap', 'sm:flex-nowrap', 'gap-1.5', 'sm:gap-2']),
+    );
+    expect(close.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['detection-utility', 'shrink-0', 'ml-auto', 'sm:ml-0', 'w-11', 'h-11']),
+    );
+
+    const buttons = screen.getAllByRole('button');
+    expect(buttons).toEqual([accept, reject, options, close]);
   });
 });
