@@ -1,13 +1,17 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { collectionCaseStudies } from '../data/caseStudies.js';
 import {
   caseStudyArticleHref,
+  consumePendingCollectionReturnFocus,
   DEFAULT_CASE_STUDY_PAGE_SIZE,
+  getCollectionReturnFocusSlug,
   getInitialBrowsingState,
   isCollectionArticleOrigin,
+  queueCollectionReturnFocus,
   readBrowsingState,
   saveBrowsingState,
+  stripCollectionReturnFocusState,
 } from '../lib/caseStudyBrowsing.js';
 import { useLocale } from '../lib/locale.js';
 import { DetectionLabel } from './DetectionFrame.js';
@@ -56,6 +60,7 @@ const CaseStudyCollection = ({ stories = collectionCaseStudies, children = null 
       : { loadedCount: initialVisibleCount(stories.length), scrollY: 0 }
   ));
   const [visibleCount, setVisibleCount] = useState(initialState.loadedCount);
+  const gridRef = useRef(null);
   const gridId = `case-study-grid-${useId()}`;
   // Static HTML is generated in Node (no `window`). It keeps the same six-card layout as the
   // enhanced page (so nothing shifts when React mounts) and adds a <noscript> list of the
@@ -92,12 +97,34 @@ const CaseStudyCollection = ({ stories = collectionCaseStudies, children = null 
   useEffect(() => {
     if (!resumeRequested) return;
     window.scrollTo({ top: initialState.scrollY, left: 0, behavior: 'instant' });
+    const returnFocusSlug = getCollectionReturnFocusSlug(location);
+    if (returnFocusSlug) queueCollectionReturnFocus(location.pathname, returnFocusSlug);
     const params = new URLSearchParams(location.search);
     params.delete('resume');
     const search = params.toString();
-    navigate({ pathname: location.pathname, search: search ? `?${search}` : '', hash: location.hash }, { replace: true, state: location.state });
+    navigate(
+      { pathname: location.pathname, search: search ? `?${search}` : '', hash: location.hash },
+      { replace: true, state: stripCollectionReturnFocusState(location.state) },
+    );
     window.history.replaceState({ ...window.history.state, loadedCount: initialState.loadedCount, caseStudyCollection: initialState }, '');
   }, [initialState, resumeRequested, location, navigate]);
+
+  useEffect(() => {
+    if (resumeRequested) return undefined;
+    const slug = consumePendingCollectionReturnFocus(location.pathname);
+    if (!slug) return undefined;
+    const target = Array.from(gridRef.current?.querySelectorAll('a[data-case-study-slug]') ?? [])
+      .find((link) => link.dataset.caseStudySlug === slug);
+    if (!target) return undefined;
+    const clearFocusMarker = () => target.removeAttribute('data-collection-return-focus');
+    target.setAttribute('data-collection-return-focus', '');
+    target.addEventListener('blur', clearFocusMarker, { once: true });
+    target.focus({ preventScroll: true });
+    return () => {
+      target.removeEventListener('blur', clearFocusMarker);
+      clearFocusMarker();
+    };
+  }, [location.pathname, resumeRequested]);
 
   const saveBeforeArticle = (event) => {
     const link = event.target?.closest?.('a[href]');
@@ -142,7 +169,7 @@ const CaseStudyCollection = ({ stories = collectionCaseStudies, children = null 
   );
   const grid = React.createElement(
     'div',
-    { id: gridId, className: 'grid grid-cols-1 gap-x-8 gap-y-12 md:grid-cols-2 lg:grid-cols-3' },
+    { id: gridId, ref: gridRef, className: 'grid grid-cols-1 gap-x-8 gap-y-12 md:grid-cols-2 lg:grid-cols-3' },
     visibleStories.map((story, index) => React.createElement(CaseStudyCard, {
       key: story.slug,
       project: story,

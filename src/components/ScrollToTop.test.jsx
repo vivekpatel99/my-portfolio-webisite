@@ -5,6 +5,11 @@ import React from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  clearPendingCollectionReturnFocus,
+  consumePendingCollectionReturnFocus,
+  queueCollectionReturnFocus,
+} from '@/lib/caseStudyBrowsing';
 import ScrollToTop from './ScrollToTop';
 
 describe('ScrollToTop', () => {
@@ -27,6 +32,7 @@ describe('ScrollToTop', () => {
 
   afterEach(() => {
     cleanup();
+    clearPendingCollectionReturnFocus();
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -172,6 +178,40 @@ describe('ScrollToTop', () => {
     expect(scrollTo).not.toHaveBeenCalled();
     runFrame();
     expect(document.activeElement).toBe(document.getElementById('main-content'));
+  });
+
+  it.each(['/case-studies/', '/de/case-studies/'])('preserves an already focused collection-return card through its frame on %s', (collectionPath) => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    renderAt('/project/example/');
+    act(() => navigate(collectionPath, { replace: true }));
+    const card = document.querySelector('main button');
+    card.setAttribute('data-collection-return-focus', '');
+    card.focus();
+    runFrame();
+    expect(document.activeElement).toBe(card);
+  });
+
+  it('clears pending collection-return focus and does not preserve the marker on non-collection routes', () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    renderAt('/case-studies/');
+    queueCollectionReturnFocus('/case-studies/', 'example');
+    const card = document.querySelector('main button');
+    card.setAttribute('data-collection-return-focus', '');
+    card.focus();
+
+    act(() => navigate('/contact'));
+    expect(consumePendingCollectionReturnFocus('/case-studies/')).toBeNull();
+    runFrame();
+    expect(document.activeElement).toBe(document.getElementById('main-content'));
+  });
+
+  it.each(['/case-studies/?resume=1', '/de/case-studies/?resume=1'])('skips scroll-to-top reset on explicit collection resume PUSH (%s)', (resumePath) => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    renderAt('/project/example/');
+    scrollTo.mockClear();
+
+    act(() => navigate(resumePath));
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it('cancels stale route focus when navigation changes to a hash before the frame', () => {

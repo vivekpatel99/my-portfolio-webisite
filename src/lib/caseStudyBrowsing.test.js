@@ -1,14 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   CASE_STUDY_BROWSING_STORAGE_KEY,
   caseStudyArticleHref,
   clearBrowsingState,
+  clearPendingCollectionReturnFocus,
+  collectionReturnFocusState,
   collectionReturnHref,
   consumeCollectionOriginLocation,
+  consumePendingCollectionReturnFocus,
+  getCollectionReturnFocusSlug,
   getInitialBrowsingState,
   isCollectionArticleOrigin,
+  queueCollectionReturnFocus,
   readBrowsingState,
   saveBrowsingState,
+  stripCollectionReturnFocusState,
 } from './caseStudyBrowsing';
 import { SITE_URL } from './siteOrigin.js';
 
@@ -169,5 +175,61 @@ describe('collection article return href', () => {
       search: '?utm=1',
       state: { fromCollection: true },
     });
+  });
+});
+
+describe('collection return focus handoff', () => {
+  afterEach(() => {
+    clearPendingCollectionReturnFocus();
+  });
+
+  it('builds return focus state only for collection-origin locations with a non-empty slug', () => {
+    expect(collectionReturnFocusState({ state: { fromCollection: true } }, 'python-ci-workflow-automation'))
+      .toEqual({ returnFocusSlug: 'python-ci-workflow-automation' });
+    expect(collectionReturnFocusState({ search: '?from=collection&lang=de' }, 'python-ci-workflow-automation'))
+      .toEqual({ returnFocusSlug: 'python-ci-workflow-automation' });
+    expect(collectionReturnFocusState({ pathname: '/project/direct/' }, 'direct')).toBeUndefined();
+    expect(collectionReturnFocusState({ state: { fromCollection: true } }, '')).toBeUndefined();
+    expect(collectionReturnFocusState({ state: { fromCollection: true } }, '   ')).toBeUndefined();
+    expect(collectionReturnFocusState({ state: { fromCollection: true } }, null)).toBeUndefined();
+    expect(collectionReturnFocusState(undefined, 'slug')).toBeUndefined();
+  });
+
+  it('reads returnFocusSlug only when present as a non-empty string', () => {
+    expect(getCollectionReturnFocusSlug({ state: { returnFocusSlug: 'example' } })).toBe('example');
+    expect(getCollectionReturnFocusSlug({ state: { returnFocusSlug: '' } })).toBeNull();
+    expect(getCollectionReturnFocusSlug({ state: { returnFocusSlug: '   ' } })).toBeNull();
+    expect(getCollectionReturnFocusSlug({ state: { returnFocusSlug: 42 } })).toBeNull();
+    expect(getCollectionReturnFocusSlug({ state: null })).toBeNull();
+    expect(getCollectionReturnFocusSlug()).toBeNull();
+  });
+
+  it('strips returnFocusSlug while preserving unrelated state keys or non-object state', () => {
+    expect(stripCollectionReturnFocusState({ returnFocusSlug: 'example' })).toBeNull();
+    expect(stripCollectionReturnFocusState({ returnFocusSlug: 'example', keep: true })).toEqual({ keep: true });
+    expect(stripCollectionReturnFocusState({ keep: true })).toEqual({ keep: true });
+    expect(stripCollectionReturnFocusState({})).toBeNull();
+    expect(stripCollectionReturnFocusState(null)).toBeNull();
+    expect(stripCollectionReturnFocusState(undefined)).toBeNull();
+    expect(stripCollectionReturnFocusState(['raw'])).toEqual(['raw']);
+    expect(stripCollectionReturnFocusState('raw')).toBe('raw');
+  });
+
+  it('hands off pending focus once for the matching pathname and always clears stale state', () => {
+    queueCollectionReturnFocus('/case-studies/', 'python-ci-workflow-automation');
+    expect(consumePendingCollectionReturnFocus('/case-studies/')).toBe('python-ci-workflow-automation');
+    expect(consumePendingCollectionReturnFocus('/case-studies/')).toBeNull();
+
+    queueCollectionReturnFocus('/case-studies/', 'python-ci-workflow-automation');
+    expect(consumePendingCollectionReturnFocus('/de/case-studies/')).toBeNull();
+    expect(consumePendingCollectionReturnFocus('/case-studies/')).toBeNull();
+
+    queueCollectionReturnFocus('/de/case-studies/', 'python-ci-workflow-automation');
+    clearPendingCollectionReturnFocus();
+    expect(consumePendingCollectionReturnFocus('/de/case-studies/')).toBeNull();
+
+    queueCollectionReturnFocus('/case-studies/', 'python-ci-workflow-automation');
+    queueCollectionReturnFocus('/case-studies/', '');
+    expect(consumePendingCollectionReturnFocus('/case-studies/')).toBeNull();
   });
 });

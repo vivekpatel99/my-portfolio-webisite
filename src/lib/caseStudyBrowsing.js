@@ -111,6 +111,46 @@ export const collectionReturnHref = (location) => {
   return isCollectionArticleOrigin(location) ? `${path}?resume=1` : path;
 };
 
+const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const isNonEmptyString = (value) => typeof value === 'string' && value.trim().length > 0;
+
+export const collectionReturnFocusState = (location, slug) => (
+  isCollectionArticleOrigin(location) && isNonEmptyString(slug)
+    ? { returnFocusSlug: slug }
+    : undefined
+);
+
+export const getCollectionReturnFocusSlug = (location) => (
+  isNonEmptyString(location?.state?.returnFocusSlug) ? location.state.returnFocusSlug : null
+);
+
+export const stripCollectionReturnFocusState = (state) => {
+  if (!isPlainObject(state)) return state ?? null;
+  const rest = { ...state };
+  delete rest.returnFocusSlug;
+  return Object.keys(rest).length > 0 ? rest : null;
+};
+
+let pendingCollectionReturnFocus = null;
+
+export const queueCollectionReturnFocus = (pathname, slug) => {
+  if (!isNonEmptyString(pathname) || !isNonEmptyString(slug)) {
+    pendingCollectionReturnFocus = null;
+    return;
+  }
+  pendingCollectionReturnFocus = { pathname, slug };
+};
+
+export const consumePendingCollectionReturnFocus = (pathname) => {
+  const pending = pendingCollectionReturnFocus;
+  pendingCollectionReturnFocus = null;
+  return pending && pending.pathname === pathname ? pending.slug : null;
+};
+
+export const clearPendingCollectionReturnFocus = () => {
+  pendingCollectionReturnFocus = null;
+};
+
 export const consumeCollectionOriginLocation = (location) => {
   const params = new URLSearchParams(location?.search ?? '');
   if (params.get('from') !== 'collection') return null;

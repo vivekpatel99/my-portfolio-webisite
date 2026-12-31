@@ -95,18 +95,26 @@ const renderBlocks = (nodes, keyPrefix) => nodes.map((node, index) => {
 export const CaseStudyArticle = ({
   story,
   backHref = '/#portfolio',
+  backState,
   germanCollectionHref = localizedPath('/case-studies/', 'de'),
+  germanCollectionState,
 }) => {
   const inRouter = useInRouterContext();
   const NavigationLink = inRouter ? Link : 'a';
   const destination = inRouter ? 'to' : 'href';
+  const routerState = (state) => (inRouter && state !== undefined ? { state } : {});
   return React.createElement(
     'article', { className: 'case-study-article' },
     React.createElement('nav', { className: 'case-study-navigation', 'aria-label': 'Case study navigation' },
-      React.createElement(NavigationLink, { className: 'case-study-back detection-panel detection-action detection-action--compact inline-flex', [destination]: backHref }, '← View case studies'),
+      React.createElement(NavigationLink, {
+        className: 'case-study-back detection-panel detection-action detection-action--compact inline-flex',
+        [destination]: backHref,
+        ...routerState(backState),
+      }, '← View case studies'),
       React.createElement(NavigationLink, {
         className: 'detection-panel detection-action detection-action--compact inline-flex',
         [destination]: germanCollectionHref,
+        ...routerState(germanCollectionState),
         lang: 'de',
         hrefLang: 'de',
       }, 'Fallstudien auf Deutsch'),

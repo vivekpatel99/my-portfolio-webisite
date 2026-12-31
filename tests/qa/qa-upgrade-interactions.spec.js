@@ -418,6 +418,7 @@ const openAndReturnToCard = async (page, card, activate) => {
   await expect(page).toHaveURL(/\/case-studies\/$/);
   const returned = page.locator(`#main-content a[href="/project/${slug}/?from=collection"]`);
   await expect(returned).toBeInViewport();
+  await expect(returned).toBeFocused();
   expect(Math.abs((await settledScrollY(page)) - departureY)).toBeLessThanOrEqual(100);
   return departureY;
 };
@@ -504,8 +505,13 @@ test.describe('collection return', () => {
         for (const slug of migratedSlugs) {
           await openCollection(page);
           await loadAllCoresByKeyboard(page);
-          await openAndReturnToCard(page, migratedCard(page, slug), pressEnterOnCard(page));
+          const departureY = await openAndReturnToCard(page, migratedCard(page, slug), pressEnterOnCard(page));
           await expect(coreCards(page)).toHaveCount(collectionCaseStudies.length);
+          const nextSlug = collectionCaseStudies[collectionCaseStudies.findIndex((story) => story.slug === slug) + 1].slug;
+          await page.keyboard.press('Tab');
+          await expect(migratedCard(page, nextSlug)).toBeFocused();
+          await expect(coreCards(page)).toHaveCount(collectionCaseStudies.length);
+          expect(await settledScrollY(page)).toBeGreaterThanOrEqual(departureY - 100);
         }
       });
 
