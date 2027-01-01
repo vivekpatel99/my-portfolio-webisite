@@ -139,7 +139,7 @@ test.describe('static project landmarks without JavaScript', () => {
     await page.keyboard.press(tabKey);
     await expect(skipLink).toBeFocused();
     await expect(skipLink).toBeInViewport();
-    await expect(skipLink).not.toHaveCSS('clip', 'rect(0px, 0px, 0px, 0px)');
+    await expect(skipLink).toHaveCSS('clip-path', 'none');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL((url) => url.hash === '#main-content');
     await expect(page.locator('#main-content')).toBeFocused();

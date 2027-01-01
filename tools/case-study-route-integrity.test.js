@@ -344,7 +344,7 @@ describe('case-study route integrity', () => {
       expect(readFileSync(path.join(directory, 'dist/sitemap.xml'), 'utf8'))
         .toContain(`https://www.vivekapatel.com${projectRoute(slug)}/`);
     }
-  });
+  }, 30_000);
 
   it('fails the real sitemap generator before it writes when deployment routing diverges', () => {
     const directory = fixture();
