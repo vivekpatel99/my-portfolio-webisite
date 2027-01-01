@@ -222,3 +222,68 @@ test.describe('route chunk recovery', () => {
     });
   }
 });
+
+test.describe('global error boundary recovery', () => {
+  for (const scenario of [
+    {
+      name: 'English home',
+      path: '/',
+      message: 'Something went wrong.',
+      linkName: 'Back to home',
+      href: '/',
+      lang: 'en',
+      recoveredHeading: 'Computer Vision & AI Engineer',
+    },
+    {
+      name: 'German home',
+      path: '/de/',
+      message: 'Etwas ist schiefgelaufen.',
+      linkName: 'Zur Startseite',
+      href: '/de/',
+      lang: 'de',
+      recoveredHeading: 'Ingenieur für Computer Vision und KI',
+    },
+    {
+      name: 'nested German route',
+      path: '/de/services/data-extraction-automation-sprint/',
+      message: 'Etwas ist schiefgelaufen.',
+      linkName: 'Zur Startseite',
+      href: '/de/',
+      lang: 'de',
+      recoveredHeading: 'Ingenieur für Computer Vision und KI',
+    },
+  ]) {
+    test(`shows localized recovery and navigates home after a shell render failure on ${scenario.name}`, async ({ page }) => {
+      await page.addInitScript(() => {
+        if (window.sessionStorage.getItem('qa-global-error-triggered') === '1') return;
+        window.sessionStorage.setItem('qa-global-error-triggered', '1');
+        Date.prototype.getFullYear = function failFooterRender() {
+          throw new Error('Induced shell render failure');
+        };
+      });
+
+      await page.goto(scenario.path);
+
+      const fallback = page.locator(`#root > div[lang="${scenario.lang}"]`);
+      await expect(fallback).toBeVisible();
+      await expect(fallback).toContainText(scenario.message);
+      await expect(page.locator('header')).toHaveCount(0);
+      await expect(page.locator('#site-footer')).toHaveCount(0);
+
+      const link = fallback.getByRole('link', { name: scenario.linkName, exact: true });
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute('href', scenario.href);
+
+      await Promise.all([
+        page.waitForURL((url) => url.pathname === scenario.href),
+        link.click(),
+      ]);
+
+      await expect(page.locator('html')).toHaveAttribute('lang', scenario.lang);
+      await expect(page.locator('header')).toBeVisible();
+      await expect(page.locator('#site-footer')).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: scenario.recoveredHeading })).toBeVisible();
+      await expect(page.getByText(scenario.message)).toHaveCount(0);
+    });
+  }
+});
