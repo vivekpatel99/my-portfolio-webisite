@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { caseStudies } from '../../src/data/caseStudies.js';
+import { caseStudies, collectionCaseStudies } from '../../src/data/caseStudies.js';
 import { seedConsent } from './qa-consent-banner.js';
 import { test, expect } from './qa-test.js';
 
@@ -157,7 +157,7 @@ test.describe('static project landmarks without JavaScript', () => {
 });
 
 test('project route preserves single main landmark, skip link, SPA navigation, and gallery with JavaScript', async ({ page, browserName }) => {
-  const [firstStory, secondStory] = caseStudies;
+  const [firstStory, secondStory] = collectionCaseStudies;
   await seedConsent(page);
   await page.goto(`/project/${firstStory.slug}/`);
   await expect(page.locator('footer')).toBeVisible();
