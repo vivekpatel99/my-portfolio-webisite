@@ -240,7 +240,8 @@ const runAffectedTests = (directory) => runFixtureCommand(path.join(directory, '
   cwd: directory,
   encoding: 'utf8',
   stdio: 'pipe',
-  timeout: 20_000,
+  // The route-integrity suite runs two generator tests with 30s limits in sequence.
+  timeout: 90_000,
   killSignal: 'SIGTERM',
 });
 
