@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { JSDOM } from 'jsdom';
 import { caseStudySlugs, getCaseStudyBySlug } from '../src/data/caseStudies.js';
 import {
   assertCaseStudyRouteSources,
@@ -312,8 +313,34 @@ describe('case-study route integrity', () => {
     for (const slug of caseStudySlugs) {
       expect(existsSync(path.join(directory, 'dist', projectRoute(slug), 'index.html'))).toBe(true);
       const articleHtml = readFileSync(path.join(directory, 'dist', projectRoute(slug), 'index.html'), 'utf8');
-      const backHref = getCaseStudyBySlug(slug).projectStatus === 'ongoing' ? '/case-studies/#in-progress' : '/case-studies/';
+      const story = getCaseStudyBySlug(slug);
+      const backHref = story.projectStatus === 'ongoing' ? '/case-studies/#in-progress' : '/case-studies/';
       expect(articleHtml).toContain(`href="${backHref}"`);
+      expect(articleHtml).toContain('id="static-mobile-menu"');
+      const dom = new JSDOM(articleHtml);
+      try {
+        const doc = dom.window.document;
+        const mains = doc.querySelectorAll('main, [role="main"]');
+        expect(mains).toHaveLength(1);
+        const main = mains[0];
+        expect(main.id).toBe('main-content');
+        expect(main.getAttribute('tabindex')).toBe('-1');
+        const article = main.querySelector('article.case-study-article');
+        expect(article).not.toBeNull();
+        const headings = article.querySelectorAll('h1');
+        expect(headings).toHaveLength(1);
+        expect(headings[0].textContent).toBe(story.title);
+        const skipLinks = doc.querySelectorAll('a[href="#main-content"]');
+        expect(skipLinks).toHaveLength(1);
+        expect(skipLinks[0].textContent).toBe('Skip to main content');
+        const header = doc.querySelector('header');
+        expect(header).not.toBeNull();
+        expect(skipLinks[0].compareDocumentPosition(header) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(skipLinks[0].compareDocumentPosition(main) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(header.querySelectorAll('a[lang="de"]')).toHaveLength(0);
+      } finally {
+        dom.window.close();
+      }
       expect(readFileSync(path.join(directory, 'dist/sitemap.xml'), 'utf8'))
         .toContain(`https://www.vivekapatel.com${projectRoute(slug)}/`);
     }
