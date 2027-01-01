@@ -1,11 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import path from 'path';
-import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { alternatePaths, localeFromPath, translatedRoutePairs } from '../src/lib/localizedRoutes.js';
 import { absoluteUrl, routeSeo, SITE_NAME } from '../src/lib/seoConfig.js';
-import { getCaseStudyBySlug } from '../src/data/caseStudies.js';
-import CaseStudyArticle from '../src/components/CaseStudyArticle.js';
 import {
   assertCaseStudyRouteSources,
   assertStaticCaseStudyRoutes,
@@ -151,21 +147,18 @@ function applyNoIndex(html) {
 
 const rootMarker = '<div id="root"></div>';
 if (indexHtml.split(rootMarker).length !== 2) throw new Error('Static route shell must contain exactly one empty root element');
-const pairedPages = await renderStaticPages(translatedRoutePairs.flatMap(({ en, de }) => [en, de]));
+const projectRoutes = staticRoutes.filter((route) => route.startsWith('/project/'));
+const renderedPages = await renderStaticPages([
+  ...translatedRoutePairs.flatMap(({ en, de }) => [en, de]),
+  ...projectRoutes,
+]);
 const withContent = (html, content) => html.replace(rootMarker, () => `<div id="root">${content}</div>`);
 const rootHtml = applySeo(indexHtml, routeSeo['/']);
-writeFileSync(indexPath, withContent(rootHtml, `<!--static-home-->${pairedPages.get('/')}<!--/static-home-->`));
+writeFileSync(indexPath, withContent(rootHtml, `<!--static-home-->${renderedPages.get('/')}<!--/static-home-->`));
 
 const renderStaticRoute = (route) => {
   const html = applySeo(indexHtml, routeSeo[route]);
-  if (pairedPages.has(route)) return withContent(html, pairedPages.get(route));
-  if (!route.startsWith('/project/')) return html;
-  const slug = route.slice('/project/'.length);
-  const story = getCaseStudyBySlug(slug);
-  if (!story) throw new Error(`Static case-study route has no public story: ${route}`);
-  const backHref = story.projectStatus === 'ongoing' ? '/case-studies/#in-progress' : '/case-studies/';
-  const article = renderToStaticMarkup(React.createElement(CaseStudyArticle, { story, backHref }));
-  return withContent(html, article);
+  return renderedPages.has(route) ? withContent(html, renderedPages.get(route)) : html;
 };
 
 const stripHeroPreload = (html) =>

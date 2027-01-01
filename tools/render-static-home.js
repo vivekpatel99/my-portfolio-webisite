@@ -5,6 +5,7 @@ import { StaticRouter } from 'react-router-dom';
 import { LazyMotion, domAnimation } from 'framer-motion';
 import { createServer } from 'vite';
 import { findTranslatedRoute, localeFromPath } from '../src/lib/localizedRoutes.js';
+import { getCaseStudyBySlug } from '../src/data/caseStudies.js';
 import { getServiceOfferById } from '../src/data/serviceOffers.js';
 
 const pageModules = {
@@ -36,12 +37,25 @@ export async function renderStaticPages(routes) {
     ]);
     const pages = new Map();
     for (const route of routes) {
-      const { en } = findTranslatedRoute(route);
-      const module = pageModules[en] ?? '/src/components/ServiceDetailContent.js';
+      let module;
+      let props = {};
+      if (route.startsWith('/project/')) {
+        const slug = route.slice('/project/'.length);
+        const story = getCaseStudyBySlug(slug);
+        if (!story) throw new Error(`Static case-study route has no public story: ${route}`);
+        module = '/src/components/CaseStudyArticle.js';
+        props = {
+          story,
+          backHref: story.projectStatus === 'ongoing' ? '/case-studies/#in-progress' : '/case-studies/',
+        };
+      } else {
+        const { en } = findTranslatedRoute(route);
+        module = pageModules[en] ?? '/src/components/ServiceDetailContent.js';
+        if (en.startsWith('/services/')) {
+          props = { service: getServiceOfferById(en.slice('/services/'.length)), locale: localeFromPath(route) };
+        }
+      }
       const { default: Page } = await server.ssrLoadModule(module);
-      const props = en.startsWith('/services/')
-        ? { service: getServiceOfferById(en.slice('/services/'.length)), locale: localeFromPath(route) }
-        : {};
       const location = route === '/' ? route : `${route}/`;
       pages.set(route, renderToStaticMarkup(
         React.createElement(StaticRouter, { location },

@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { caseStudies, collectionCaseStudies } from '../../src/data/caseStudies.js';
 import { seedConsent } from './qa-consent-banner.js';
 import { test, expect } from './qa-test.js';
 
@@ -111,3 +112,92 @@ for (const route of ['/', '/case-studies/', '/contact/']) {
     }
   });
 }
+
+test.describe('static project landmarks without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('published project routes and representative non-project route expose one main landmark and skip link', async ({ page, browserName }) => {
+    expect(caseStudies.length).toBeGreaterThan(0);
+    for (const story of caseStudies) {
+      const response = await page.goto(`/project/${story.slug}/`);
+      expect(response.status()).toBe(200);
+      const main = page.getByRole('main');
+      await expect(main).toHaveCount(1);
+      await expect(page.locator('main#main-content')).toHaveCount(1);
+      const article = main.locator('article.case-study-article');
+      await expect(article).toHaveCount(1);
+      await expect(article.getByRole('heading', { level: 1, name: story.title, exact: true })).toBeVisible();
+      const skipLink = page.getByRole('link', { name: 'Skip to main content', exact: true });
+      await expect(skipLink).toHaveCount(1);
+      await expect(skipLink).toHaveAttribute('href', '#main-content');
+    }
+
+    const firstStory = caseStudies[0];
+    await page.goto(`/project/${firstStory.slug}/`);
+    const tabKey = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    const skipLink = page.getByRole('link', { name: 'Skip to main content', exact: true });
+    await page.keyboard.press(tabKey);
+    await expect(skipLink).toBeFocused();
+    await expect(skipLink).toBeInViewport();
+    await expect(skipLink).toHaveCSS('clip-path', 'none');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL((url) => url.hash === '#main-content');
+    await expect(page.locator('#main-content')).toBeFocused();
+    await page.keyboard.press(tabKey);
+    await expect(page.locator('#main-content a[href]').first()).toBeFocused();
+    await expect(page.locator('a.case-gallery-open')).toHaveCount(1);
+    await expect(page.locator('button.case-gallery-open')).toHaveCount(0);
+
+    const collectionResponse = await page.goto('/case-studies/');
+    expect(collectionResponse.status()).toBe(200);
+    await expect(page.getByRole('main')).toHaveCount(1);
+    await expect(page.locator('main#main-content h1')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Skip to main content', exact: true })).toHaveAttribute('href', '#main-content');
+  });
+});
+
+test('project route preserves single main landmark, skip link, SPA navigation, and gallery with JavaScript', async ({ page, browserName }) => {
+  const [firstStory, secondStory] = collectionCaseStudies;
+  await seedConsent(page);
+  await page.goto(`/project/${firstStory.slug}/`);
+  await expect(page.locator('footer')).toBeVisible();
+  await expect(page.locator('header details')).toHaveCount(0);
+
+  const main = page.getByRole('main');
+  await expect(main).toHaveCount(1);
+  await expect(page.locator('main#main-content')).toHaveCount(1);
+  const article = main.locator('article.case-study-article');
+  await expect(article).toHaveCount(1);
+  await expect(article.getByRole('heading', { level: 1, name: firstStory.title, exact: true })).toBeVisible();
+
+  const skipLink = page.getByRole('link', { name: 'Skip to main content', exact: true });
+  await expect(skipLink).toHaveCount(1);
+  await expect(skipLink).toHaveAttribute('href', '#main-content');
+  const tabKey = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  await page.keyboard.press(tabKey);
+  await expect(skipLink).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL((url) => url.hash === '#main-content');
+  await expect(page.locator('#main-content')).toBeFocused();
+
+  const enlarge = article.locator('button.case-gallery-open');
+  await expect(enlarge).toBeVisible();
+  await enlarge.click();
+  const lightbox = page.getByRole('dialog', { name: 'Enlarged case study images', exact: true });
+  await expect(lightbox).toBeVisible();
+  await lightbox.getByRole('button', { name: 'Close enlarged image', exact: true }).click();
+  await expect(lightbox).toHaveCount(0);
+  await expect(enlarge).toBeFocused();
+  await article.getByRole('button', { name: 'Next image', exact: true }).click();
+  await expect(article.locator('.case-gallery-count')).toContainText(/^2 of /);
+
+  await article.getByRole('link', { name: '← View case studies', exact: true }).click();
+  await expect(page).toHaveURL(/\/case-studies\/$/);
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.locator('main#main-content h1')).toBeVisible();
+
+  await page.locator(`#main-content a[href^="/project/${secondStory.slug}/"]`).first().click();
+  await expect(page).toHaveURL(new RegExp(`/project/${secondStory.slug}/`));
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.locator('main#main-content article.case-study-article h1')).toHaveText(secondStory.title);
+});
